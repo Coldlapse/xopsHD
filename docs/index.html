@@ -23,9 +23,9 @@ html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);
 a{color:inherit}
 /* ---------- hero ---------- */
 .hero{position:relative;height:100svh;min-height:560px;overflow:hidden;user-select:none;touch-action:pan-y}
-.hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
-#vOld{image-rendering:pixelated;filter:saturate(.9)}
-#vNew{clip-path:inset(0 0 0 var(--split,50%))}
+.hero{background:#000 url(media/compare.jpg) center/cover}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#vid{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 .hero::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,.15),rgba(0,0,0,.55) 75%),linear-gradient(to bottom,rgba(0,0,0,.35),transparent 25%,transparent 45%,rgba(11,12,14,.75) 78%,rgba(11,12,14,1))}
 .divider{position:absolute;top:0;bottom:0;left:var(--split,50%);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 18px rgba(255,255,255,.6);z-index:3;cursor:ew-resize}
@@ -93,13 +93,14 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
   .nav{padding:14px}.gh span{display:none}
   .center{bottom:9vh}
 }
-@media (prefers-reduced-motion:reduce){.hero video{display:none}.hero{background:url(media/new.jpg) center/cover}}
+@media (prefers-reduced-motion:reduce){.hero canvas{display:none}.hero{background:url(media/new.jpg) center/cover}}
 </style>
 </head>
 <body>
 <header class="hero" id="hero">
-  <video id="vOld" src="media/old.mp4" poster="media/old.jpg" muted loop playsinline autoplay preload="auto"></video>
-  <video id="vNew" src="media/new.mp4" poster="media/new.jpg" muted loop playsinline autoplay preload="auto"></video>
+  <!-- one clip, both versions stacked (top: original, bottom: remastered) so they can never drift apart -->
+  <video id="vid" src="media/compare.mp4" muted loop playsinline autoplay preload="auto"></video>
+  <canvas id="cv" aria-hidden="true"></canvas>
 
   <nav class="nav">
     <div class="brand">xops<span>HD</span></div>
@@ -324,10 +325,11 @@ document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click
 setLang(pickLang(), false);
 
 /* split slider */
+let splitPct = 50;
 const hero = document.getElementById("hero"), div = document.getElementById("divider");
 let dragging = false;
 function setSplit(pct){
-  pct = Math.max(0, Math.min(100, pct));
+  pct = Math.max(0, Math.min(100, pct)); splitPct = pct;
   hero.style.setProperty("--split", pct + "%");
   div.setAttribute("aria-valuenow", Math.round(pct));
   document.getElementById("tagL").style.opacity = pct < 18 ? 0 : 1;
@@ -343,15 +345,26 @@ div.addEventListener("keydown", e => {
 });
 setSplit(50);
 
-/* keep the two clips in step (same scripted route) */
-const vOld = document.getElementById("vOld"), vNew = document.getElementById("vNew");
-function syncPlay(){ vOld.currentTime = vNew.currentTime; vOld.play().catch(()=>{}); vNew.play().catch(()=>{}); }
-vNew.addEventListener("seeked", () => { vOld.currentTime = vNew.currentTime; });
-setInterval(() => {
-  if (vNew.paused || vOld.readyState < 2) return;
-  if (Math.abs(vOld.currentTime - vNew.currentTime) > 0.12) vOld.currentTime = vNew.currentTime;
-}, 500);
-Promise.all([vOld, vNew].map(v => v.readyState >= 3 ? 0 : new Promise(r => v.addEventListener("canplay", r, {once:true})))).then(syncPlay);
+/* draw the stacked clip: top half left of the divider, bottom half right of it */
+const vid = document.getElementById("vid"), cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const FW = 1600, FH = 900;
+function fit(){
+  const r = hero.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+}
+function draw(){
+  if (vid.readyState >= 2){
+    const W = cv.width, H = cv.height, s = Math.max(W / FW, H / FH);
+    const dw = FW * s, dh = FH * s, dx = (W - dw) / 2, dy = (H - dh) / 2, sx = Math.round(W * splitPct / 100);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sx, H); ctx.clip();
+    ctx.drawImage(vid, 0, 0, FW, FH, dx, dy, dw, dh); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(sx, 0, W - sx, H); ctx.clip();
+    ctx.drawImage(vid, 0, FH, FW, FH, dx, dy, dw, dh); ctx.restore();
+  }
+  requestAnimationFrame(draw);
+}
+fit(); addEventListener("resize", fit); requestAnimationFrame(draw);
+vid.play().catch(() => {});
 </script>
 </body>
 </html>
