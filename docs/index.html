@@ -23,7 +23,7 @@ html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);
 a{color:inherit}
 /* ---------- hero ---------- */
 .hero{position:relative;height:100svh;min-height:560px;overflow:hidden;user-select:none;touch-action:pan-y}
-.hero{background:#000 url(media/compare.jpg?v=4) center/cover}
+.hero{background:#000 url(media/compare.jpg?v=5) center/cover}
 .hero canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #vid{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 .hero::after{content:"";position:absolute;inset:0;pointer-events:none;
@@ -99,7 +99,7 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <body>
 <header class="hero" id="hero">
   <!-- one clip, both versions stacked (top: original, bottom: remastered) so they can never drift apart -->
-  <video id="vid" src="media/compare.mp4?v=4" muted loop playsinline autoplay preload="auto"></video>
+  <video id="vid" src="media/compare.mp4?v=5" muted loop playsinline autoplay preload="auto"></video>
   <canvas id="cv" aria-hidden="true"></canvas>
 
   <nav class="nav">
@@ -346,14 +346,15 @@ div.addEventListener("keydown", e => {
 setSplit(50);
 
 /* draw the stacked clip: top half left of the divider, bottom half right of it */
-const vid = document.getElementById("vid"), cv = document.getElementById("cv"), ctx = cv.getContext("2d");
-const FW = 1600, FH = 900;
+const vid = document.getElementById("vid"), cv = document.getElementById("cv"), ctx = cv.getContext("2d", {alpha: false});
+const FW = 1920, FH = 1080;
 function fit(){
-  const r = hero.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const r = hero.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); ctx.imageSmoothingQuality = "high";
 }
 function draw(){
   if (vid.readyState >= 2){
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
     const W = cv.width, H = cv.height, s = Math.max(W / FW, H / FH);
     const dw = FW * s, dh = FH * s, dx = (W - dw) / 2, dy = (H - dh) / 2, sx = Math.round(W * splitPct / 100);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, sx, H); ctx.clip();
