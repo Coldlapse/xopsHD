@@ -133,9 +133,9 @@ int D3DGraphics::GetlanguageMode()
 //! （OpenGL 1.1）
 //! @param WindowCtrl WindowControlクラスのポインタ
 //! @param TextureFontFilename 使用するテクスチャフォントのファイル名
-//! @param fullscreen false：ウィンドウ表示　true：フルスクリーン用表示
-//! @param language 言語選択（English/Japanese：0、English/Korean：1）
-//! @return 成功：0　失敗：1
+//! @param fullscreen false: ウィンドウ表示　true: フルスクリーン用表示
+//! @param language 言語選択（English/Japanese: 0、English/Korean: 1）
+//! @return 成功: 0　失敗: 1
 int D3DGraphics::InitD3D(WindowControl *WindowCtrl, const char *TextureFontFilename, bool fullscreen, int language)
 {
 	if( WindowCtrl == NULL ){ return 1; }
@@ -220,19 +220,19 @@ int D3DGraphics::InitD3D(WindowControl *WindowCtrl, const char *TextureFontFilen
 	if( LanguageMode == 1 ){
 		// ---English/Korean---
 
-		//フォント名：ＭＳ ゴシック　サイズ：18
+		//フォント名: ＭＳ ゴシック　サイズ: 18
 		SystemFont = CreateFont((int)(((float)GameConfig.GetScreenHeight() / 480) * 18), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, HANGEUL_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Dotum");
-		//フォント名：ＭＳ ゴシック　サイズ：12
+		//フォント名: ＭＳ ゴシック　サイズ: 12
 		SystemSmallFont = CreateFont(12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, HANGEUL_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Dotum");
 	}
 	else{
 		// ---English/Japanese---
 
-		//フォント名：ＭＳ ゴシック　サイズ：18
-		//SystemFont = CreateFont(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "ＭＳ ゴシック");
-		SystemFont = CreateFont((int)(((float)GameConfig.GetScreenHeight() / 480) * 18), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "ＭＳ ゴシック");
-		//フォント名：ＭＳ ゴシック　サイズ：12
-		SystemSmallFont = CreateFont(12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "ＭＳ ゴシック");
+		//フォント名: ＭＳ ゴシック　サイズ: 18
+		//SystemFont = CreateFont(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "MS Gothic");
+		SystemFont = CreateFont((int)(((float)GameConfig.GetScreenHeight() / 480) * 18), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "MS Gothic");
+		//フォント名: ＭＳ ゴシック　サイズ: 12
+		SystemSmallFont = CreateFont(12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "MS Gothic");
 	}
 
 #ifdef ENABLE_DEBUGLOG
@@ -278,7 +278,7 @@ int D3DGraphics::InitD3D(WindowControl *WindowCtrl, const char *TextureFontFilen
 //! @brief リセット@n
 //! （ウィンドウ最小化からの復帰　など）
 //! @param WindowCtrl WindowControlクラスのポインタ
-//! @return 成功：0　待ち：1　失敗：2
+//! @return 成功: 0　待ち: 1　失敗: 2
 int D3DGraphics::ResetD3D(WindowControl *WindowCtrl)
 {
 	if( WindowCtrl == NULL ){ return 2; }
@@ -366,19 +366,19 @@ int D3DGraphics::ResetD3D(WindowControl *WindowCtrl)
 	if( LanguageMode == 1 ){
 		// ---English/Korean---
 
-		//フォント名：ＭＳ ゴシック　サイズ：18
+		//フォント名: ＭＳ ゴシック　サイズ: 18
 		SystemFont = CreateFont((int)(((float)GameConfig.GetScreenHeight() / 480) * 18), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, HANGEUL_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Dotum");
-		//フォント名：ＭＳ ゴシック　サイズ：12
+		//フォント名: ＭＳ ゴシック　サイズ: 12
 		SystemSmallFont = CreateFont(12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, HANGEUL_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "Dotum");
 	}
 	else{
 		// ---English/Japanese---
 
-		//フォント名：ＭＳ ゴシック　サイズ：18
-		//SystemFont = CreateFont(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "ＭＳ ゴシック");
-		SystemFont = CreateFont((int)(((float)GameConfig.GetScreenHeight() / 480) * 18), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "ＭＳ ゴシック");
-		//フォント名：ＭＳ ゴシック　サイズ：12
-		SystemSmallFont = CreateFont(12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "ＭＳ ゴシック");
+		//フォント名: ＭＳ ゴシック　サイズ: 18
+		//SystemFont = CreateFont(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "MS Gothic");
+		SystemFont = CreateFont((int)(((float)GameConfig.GetScreenHeight() / 480) * 18), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "MS Gothic");
+		//フォント名: ＭＳ ゴシック　サイズ: 12
+		SystemSmallFont = CreateFont(12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, "MS Gothic");
 	}
 
 #ifdef ENABLE_DEBUGLOG
@@ -464,7 +464,7 @@ void D3DGraphics::CleanupD3Dresource()
 
 //! @brief モデルファイルを読み込む（.x）
 //! @param filename ファイル名
-//! @return 成功：モデルのデータ番号（0以上）　失敗：-1
+//! @return 成功: モデルのデータ番号（0以上）　失敗: -1
 int D3DGraphics::LoadModel(const char* filename)
 {
 	if( filename == NULL ){ return -1; }
@@ -723,7 +723,7 @@ int D3DGraphics::LoadModel(const char* filename)
 //! @brief モデルファイルの中間データを作成（モーフィング）
 //! @param idA モデルAのデータ番号
 //! @param idB モデルBのデータ番号
-//! @return 成功：新しいモデルのデータ番号（0以上）　失敗：-1
+//! @return 成功: 新しいモデルのデータ番号（0以上）　失敗: -1
 //! @attention モデルAとモデルBは、頂点数・ポリゴン数・インデックスが同じである必要があります。
 //! @attention それぞれのモデルデータが正しくないか 頂点数が異なる場合、実行に失敗します。
 int D3DGraphics::MorphingModel(int idA, int idB)
@@ -914,7 +914,7 @@ int D3DGraphics::CheckTextureFileTypeFlag(const char* filename, int nowformat)
 //! @param filename ファイル名
 //! @param texturefont テクスチャフォントフラグ
 //! @param BlackTransparent 黒を透過する
-//! @return 成功：テクスチャのデータ番号（0以上）　失敗：-1
+//! @return 成功: テクスチャのデータ番号（0以上）　失敗: -1
 int D3DGraphics::LoadTexture(const char* filename, bool texturefont, bool BlackTransparent)
 {
 	//未使用引数対策
@@ -1002,7 +1002,7 @@ int D3DGraphics::LoadTexture(const char* filename, bool texturefont, bool BlackT
 	//OutputLog.WriteLog(LOG_COMPLETE, "", id);
 
 	char str[32];
-	sprintf(str, "ID：%d (size:%dx%d)", id, width, height);
+	sprintf(str, "ID: %d (size:%dx%d)", id, width, height);
 	OutputLog.WriteLog(LOG_COMPLETE, "", str);
 #endif
 
@@ -1043,7 +1043,7 @@ int D3DGraphics::LoadTexture(const char* filename, bool texturefont, bool BlackT
 //! @param filename ファイル名
 //! @param BlackTransparent 黒を透過する
 //! @param ptexture 受け取るTEXTUREDATA構造体のポインタ
-//! @return 成功：true　失敗：false
+//! @return 成功: true　失敗: false
 //! @attention 通常は LoadTexture()関数 から呼びだすこと。
 bool D3DGraphics::LoadBMPTexture(const char* filename, bool BlackTransparent, TEXTUREDATA *ptexture)
 {
@@ -1202,7 +1202,7 @@ bool D3DGraphics::LoadBMPTexture(const char* filename, bool BlackTransparent, TE
 				}
 			}
 
-			//メモ：1ピクセル＝4バイト ならば、パディング不要。
+			//メモ: 1ピクセル＝4バイト ならば、パディング不要。
 		}
 	}
 
@@ -1223,7 +1223,7 @@ bool D3DGraphics::LoadBMPTexture(const char* filename, bool BlackTransparent, TE
 //! @param filename ファイル名
 //! @param BlackTransparent 黒を透過する
 //! @param ptexture 受け取るTEXTUREDATA構造体のポインタ
-//! @return 成功：true　失敗：false
+//! @return 成功: true　失敗: false
 //! @attention 通常は LoadTexture()関数 から呼びだすこと。
 bool D3DGraphics::LoadDDSTexture(const char* filename, bool BlackTransparent, TEXTUREDATA *ptexture)
 {
@@ -1309,7 +1309,7 @@ bool D3DGraphics::LoadDDSTexture(const char* filename, bool BlackTransparent, TE
 //! @param filename ファイル名
 //! @param BlackTransparent 黒を透過する
 //! @param ptexture 受け取るTEXTUREDATA構造体のポインタ
-//! @return 成功：true　失敗：false
+//! @return 成功: true　失敗: false
 //! @attention 通常は LoadTexture()関数 から呼びだすこと。
 bool D3DGraphics::LoadJPEGTexture(const char* filename, bool BlackTransparent, TEXTUREDATA *ptexture)
 {
@@ -1397,7 +1397,7 @@ bool D3DGraphics::LoadJPEGTexture(const char* filename, bool BlackTransparent, T
 //! @param filename ファイル名
 //! @param BlackTransparent 黒を透過する
 //! @param ptexture 受け取るTEXTUREDATA構造体のポインタ
-//! @return 成功：true　失敗：false
+//! @return 成功: true　失敗: false
 //! @attention 通常は LoadTexture()関数 から呼びだすこと。
 bool D3DGraphics::LoadPNGTexture(const char* filename, bool BlackTransparent, TEXTUREDATA *ptexture)
 {
@@ -1553,7 +1553,7 @@ bool D3DGraphics::LoadPNGTexture(const char* filename, bool BlackTransparent, TE
 
 #ifdef ENABLE_DEBUGCONSOLE
 //! @brief デバック用フォントを読み込む
-//! @return 成功：true　失敗：false
+//! @return 成功: true　失敗: false
 //! @attention この関数を呼び出す前に、InitDebugFontData()関数を実行してください。
 bool D3DGraphics::LoadDebugFontTexture()
 {
@@ -1678,7 +1678,7 @@ bool D3DGraphics::LoadDebugFontTexture()
 	//OutputLog.WriteLog(LOG_COMPLETE, "", id);
 
 	char str[32];
-	sprintf(str, "ID：%d (size:%dx%d)", id, width, height);
+	sprintf(str, "ID: %d (size:%dx%d)", id, width, height);
 	OutputLog.WriteLog(LOG_COMPLETE, "", str);
 #endif
 
@@ -1692,7 +1692,7 @@ bool D3DGraphics::LoadDebugFontTexture()
 //! @param id テクスチャのデータ番号
 //! @param width 幅を受け取るポインタ
 //! @param height 高さを受け取るポインタ
-//! @return 成功：0　失敗：1
+//! @return 成功: 0　失敗: 1
 //! @attention サーフェイスのサイズを取得します。GPUにロードされたサイズであり、テクスチャ（現物）と異なる場合があります。
 int D3DGraphics::GetTextureSize(int id, int *width, int *height)
 {
@@ -1754,7 +1754,7 @@ int D3DGraphics::GetTotalTextures()
 }
 
 //! @brief 全ての描画処理を開始
-//! @return 成功：0　失敗：1
+//! @return 成功: 0　失敗: 1
 //! @attention 描画処理の最初に呼び出す必要があります。
 int D3DGraphics::StartRender()
 {
@@ -1787,7 +1787,7 @@ int D3DGraphics::StartRender()
 }
 
 //! @brief 全ての描画処理を終了
-//! @return 成功：false　失敗：true
+//! @return 成功: false　失敗: true
 //! @attention 描画処理の最後に呼び出す必要があります。
 bool D3DGraphics::EndRender()
 {
@@ -1915,7 +1915,7 @@ void D3DGraphics::SetWorldTransformHumanWeapon(float x, float y, float z, float 
 //! @param camera_ry カメラの縦軸角度
 //! @param rx 武器のの縦軸角度
 //! @param size 描画サイズ
-//! @note rotation・・　true：現在持っている武器です。　false：予備の武器です。（rx は無視されます）
+//! @note rotation・・　true: 現在持っている武器です。　false: 予備の武器です。（rx は無視されます）
 //! @todo 位置やサイズの微調整
 void D3DGraphics::SetWorldTransformPlayerWeapon(bool rotation, float camera_rx, float camera_ry, float rx, float size)
 {
@@ -2193,7 +2193,7 @@ void D3DGraphics::RenderMapdata(bool wireframe)
 
 //! @brief マップテクスチャを取得
 //! @param id テクスチャ番号
-//! @return テクスチャのデータ番号（失敗：-1）
+//! @return テクスチャのデータ番号（失敗: -1）
 int D3DGraphics::GetMapTextureID(int id)
 {
 	if( (id < 0)||(TOTAL_BLOCKTEXTURE <= id ) ){ return -1; }
@@ -2276,7 +2276,7 @@ void D3DGraphics::RenderModel(int id_model, int id_texture, bool darkflag, bool 
 
 //! @brief 板を描画
 //! @param id_texture テクスチャのデータ番号
-//! @param alpha 透明度　（0.0〜1.0　0.0：完全透明）
+//! @param alpha 透明度　（0.0〜1.0　0.0: 完全透明）
 //! @param nomodel 板の描画無効化
 void D3DGraphics::RenderBoard(int id_texture, float alpha, bool nomodel)
 {
@@ -2407,7 +2407,7 @@ void D3DGraphics::Renderline(float x1, float y1, float z1, float x2, float y2, f
 }
 
 //! @brief 最も長い行の文字数を取得
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @return 文字数
 //! @attention マルチバイト文字は 1文字あたり 2 としてカウントされます。
 int D3DGraphics::StrMaxLineLen(const char *str)
@@ -2437,7 +2437,7 @@ int D3DGraphics::StrMaxLineLen(const char *str)
 //! @brief 文字を表示（システムフォント使用）
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @warning 本関数は1フレーム間で100回までしか呼び出せません。（OpenGLコアのみ）
 //! @warning <b>表示は非常に低速です。</b>画面内で何度も呼び出すとパフォーマンスに影響します。
@@ -2523,7 +2523,7 @@ void D3DGraphics::Draw2DMSFontText(int x, int y, const char *str, int color)
 //! @brief 文字を表示（システムフォント使用）【スケーリング機能付き】
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @attention 640x480相当の解像度から現解像度へスケーリングします。それ以外はDraw2DMSFontText()関数と同等です。
 void D3DGraphics::Draw2DMSFontTextScaling(int x, int y, const char *str, int color)
@@ -2541,7 +2541,7 @@ void D3DGraphics::Draw2DMSFontTextScaling(int x, int y, const char *str, int col
 //! @param y y座標
 //! @param w 横の大きさ
 //! @param h 縦の大きさ
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 void D3DGraphics::Draw2DMSFontTextCenter(int x, int y, int w, int h, const char *str, int color)
 {
@@ -2561,7 +2561,7 @@ void D3DGraphics::Draw2DMSFontTextCenter(int x, int y, int w, int h, const char 
 //! @param y y座標
 //! @param w 横の大きさ
 //! @param h 縦の大きさ
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @attention 640x480相当の解像度から現解像度へスケーリングします。それ以外はDraw2DMSFontTextCenter()関数と同等です。
 void D3DGraphics::Draw2DMSFontTextCenterScaling(int x, int y, int w, int h, const char *str, int color)
@@ -2577,7 +2577,7 @@ void D3DGraphics::Draw2DMSFontTextCenterScaling(int x, int y, int w, int h, cons
 //! @brief 文字を表示（システムフォント使用、小さい）
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @note 基本仕様はDraw2DMSFontText()と同等ですが、文字が小さくなります。
 //! @todo 同一文字列を通常フォントサイズで出すとバグが出るかもしれない。（要検証）
@@ -2674,7 +2674,7 @@ void D3DGraphics::Start2DRender()
 }
 
 //! @brief テクスチャフォントサイズ計算
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param base_w デフォルトの一文字の幅
 //! @param base_h デフォルトの一文字の高さ
 //! @param limitlen デフォルトの文字数
@@ -2699,7 +2699,7 @@ void D3DGraphics::GetFontTextSize(const char *str, int base_w, int base_h, int l
 //! @brief 文字を描画（テクスチャフォント使用）
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @param fontwidth 一文字の幅
 //! @param fontheight 一文字の高さ
@@ -2788,7 +2788,7 @@ void D3DGraphics::Draw2DTextureFontText(int x, int y, const char *str, int color
 //! @brief 文字を表示（テクスチャフォント使用）【スケーリング機能付き】
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @param fontwidth 一文字の幅
 //! @param fontheight 一文字の高さ
@@ -2806,7 +2806,7 @@ void D3DGraphics::Draw2DTextureFontTextScaling(int x, int y, const char *str, in
 //! @brief 中央寄せに文字を表示（テクスチャフォント使用）
 //! @param x x座標の加算分
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @param fontwidth 一文字の幅
 //! @param fontheight 一文字の高さ
@@ -2821,7 +2821,7 @@ void D3DGraphics::Draw2DTextureFontTextCenter(int x, int y, const char *str, int
 //! @brief 中央寄せに文字を表示（テクスチャフォント使用）【スケーリング機能付き】
 //! @param x x座標の加算分
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @param fontwidth 一文字の幅
 //! @param fontheight 一文字の高さ
@@ -2840,7 +2840,7 @@ void D3DGraphics::Draw2DTextureFontTextCenterScaling(int x, int y, const char *s
 //! @brief 文字を表示（デバック用フォント使用）
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @attention 一文字の幅および高さは 8x16 固定です。
 //! @attention 文字を二重に重ねて立体感を出さないと見にくくなります。
@@ -3178,7 +3178,7 @@ void D3DGraphics::End2DRender()
 
 //! @brief 画面のスクリーンショットを保存
 //! @param filename ファイル名
-//! @return 成功：true　失敗：false
+//! @return 成功: true　失敗: false
 bool D3DGraphics::SaveScreenShot(const char* filename)
 {
 	if( filename == NULL ){ return false; }

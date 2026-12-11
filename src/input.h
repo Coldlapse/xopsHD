@@ -42,6 +42,8 @@
 #define INPUT_INTERFACE 0	//!< @brief 入力を取得するインターフェースの選択 @details WindowsInput：0　RawInput：1　DirectInput：2
 
 #if INPUT_INTERFACE == 0
+ #include <commctrl.h>
+ #pragma comment (lib, "comctl32.lib")
  #define INPUT_CORE "WindowsInput"					//!< バージョン表示用情報
 #elif INPUT_INTERFACE == 1
  #include <commctrl.h>
@@ -77,6 +79,13 @@ class InputControl
 	int my;					//!< マウスのY座標
 #if INPUT_INTERFACE == 0
 	POINT point_lt;			//!< （前回の）マウス座標
+	bool RawMouseFlag;		//!< RawInputでマウス移動量を取得する（MOD）
+	bool RawMouseActive;	//!< RawInputが登録済み（MOD）
+	int raw_mx;				//!< RawInputのマウス移動量（未処理分）（MOD）
+	int raw_my;				//!< RawInputのマウス移動量（未処理分）（MOD）
+
+	static LRESULT CALLBACK RawSubClassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
+	void ProcRawMouse(LPARAM lParam);
 #endif
 	bool mbl;				//!< マウスの左ボタン
 	bool mbr;				//!< マウスの右ボタン
@@ -99,12 +108,15 @@ public:
 	int InitInput(WindowControl *WindowCtrl);
 	void DestroyInput();
 	void SetMouseLimitFlag(bool flag);
+	void SetRawMouseFlag(bool flag);
+	bool GetRawMouseActive();
 	void GetInputState(bool mousemode);
 	void MoveMouseCenter();
 	bool CheckKeyNow(int id);
 	bool CheckKeyDown(int id);
 	bool CheckKeyUp(int id);
 	void GetMouseMovement(int *x, int *y);
+	void GetPendingMouseMovement(int *x, int *y);
 	bool CheckMouseButtonNowL();
 	bool CheckMouseButtonDownL();
 	bool CheckMouseButtonUpL();

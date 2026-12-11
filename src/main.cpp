@@ -60,6 +60,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	UNREFERENCED_PARAMETER(hInstance);
 	UNREFERENCED_PARAMETER(lpCmdLine);
 
+	//MOD: 高DPI環境でも実解像度で動作させる（Windowsの表示スケーリングを無効化）
+	SetProcessDPIAware();
+
 	char path[MAX_PATH];
 
 #ifdef ENABLE_AUTOLOADMIF
@@ -210,6 +213,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	GameConfig.LoadExtFile(NULL);
 #endif
 
+	//MOD: テスト用（環境変数 XOPS_TESTWINDOW=画面サイズ番号 でウィンドウ表示を強制）
+	if( getenv("XOPS_TESTWINDOW") != NULL ){
+		GameConfig.SetFullscreenFlag(false);
+		GameConfig.SetWindowSizeMode(atoi(getenv("XOPS_TESTWINDOW")));
+		GameConfig.ApplyWindowSize();
+	}
+
 #ifdef ENABLE_DEBUGLOG
 	//ログに出力
 	sprintf(infostr, "Display resolution : %d x %d", GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight());
@@ -262,15 +272,79 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 	unsigned int framecnt = 0;
 
+	//MOD: 高精度タイマー（フレームレート無制限用）
+	LARGE_INTEGER qpf, qpc;
+	QueryPerformanceFrequency(&qpf);
+	double nexttick = -1.0;		//次のロジック処理の時刻（ms）
+	double lastframe = 0.0;		//前回描画した時刻（ms）
+
 	for(int flag = 0; flag != -1; flag = MainWindow.CheckMainLoop()){
 		if( flag == 1 ){
-			//メイン処理
-			ProcessScreen(&MainWindow, &Opening, &MainMenu, &Briefing, &MainGame, &Result, framecnt);
+			if( GameConfig.GetMaxFPS() == -1 ){
+				//オリジナル：ロジック・描画とも 33.3fps 固定
 
-			//FPS調整
-			ControlFps();
+				//メイン処理
+				ProcessScreen(&MainWindow, &Opening, &MainMenu, &Briefing, &MainGame, &Result, framecnt, true, true);
 
-			framecnt++;
+				//FPS調整
+				ControlFps();
+
+				framecnt++;
+				nexttick = -1.0;
+			}
+			else{
+				//MOD：ロジックは 33.3Hz 固定、描画は補間しながら可能な限り（または上限まで）行う
+				QueryPerformanceCounter(&qpc);
+				double now = (double)qpc.QuadPart * 1000.0 / (double)qpf.QuadPart;
+				if( nexttick < 0.0 ){ nexttick = now; }
+
+				int ticks = 0;
+				while( now >= nexttick ){
+					ProcessScreen(&MainWindow, &Opening, &MainMenu, &Briefing, &MainGame, &Result, framecnt, true, false);
+					framecnt++;
+					nexttick += GAMEFRAMEMS;
+					ticks++;
+
+					//読み込み等で大幅に遅れた場合は追いつこうとせず、時刻をリセット
+					if( ticks >= 5 ){
+						QueryPerformanceCounter(&qpc);
+						now = (double)qpc.QuadPart * 1000.0 / (double)qpf.QuadPart;
+						if( now >= nexttick ){ nexttick = now + GAMEFRAMEMS; }
+						break;
+					}
+				}
+
+				//補間係数（前回ロジック〜次回ロジック間の位置）
+				QueryPerformanceCounter(&qpc);
+				now = (double)qpc.QuadPart * 1000.0 / (double)qpf.QuadPart;
+				SceneInterpAlpha = 1.0f - (float)((nexttick - now) / GAMEFRAMEMS);
+				if( SceneInterpAlpha < 0.0f ){ SceneInterpAlpha = 0.0f; }
+				if( SceneInterpAlpha > 1.0f ){ SceneInterpAlpha = 1.0f; }
+
+				//描画
+				ProcessScreen(&MainWindow, &Opening, &MainMenu, &Briefing, &MainGame, &Result, framecnt, false, true);
+
+				//FPS上限
+				int maxfps = GameConfig.GetMaxFPS();
+				if( maxfps > 0 ){
+					double frametime = 1000.0 / maxfps;
+					double target = lastframe + frametime;
+					for(;;){
+						QueryPerformanceCounter(&qpc);
+						now = (double)qpc.QuadPart * 1000.0 / (double)qpf.QuadPart;
+						if( now >= target ){ break; }
+						//次のロジック処理を待ちすぎないように
+						if( now >= nexttick ){ break; }
+						if( target - now > 2.0 ){ Sleep(1); }
+						else{ Sleep(0); }
+					}
+					if( (now < target)||(now - target > frametime) ){ lastframe = now; }
+					else{ lastframe = target; }
+				}
+				else{
+					lastframe = now;
+				}
+			}
 		}
 	}
 

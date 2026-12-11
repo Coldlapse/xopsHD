@@ -39,6 +39,7 @@ D3DGraphics::D3DGraphics()
 	pD3D = NULL;
 	pd3dDevice = NULL;
 	aspect = 1.0f;
+	UIScale = 1.0f;
 	fullscreenflag = false;
 	LanguageMode = 0;
 	for(int i=0; i<MAX_MODEL; i++){
@@ -135,13 +136,73 @@ int D3DGraphics::GetlanguageMode()
 	return LanguageMode;
 }
 
+//! @brief 2D描画の拡大率を設定（MOD：UIスケーリング）
+//! @param scale 拡大率（1.0で無効）
+void D3DGraphics::SetUIScale(float scale)
+{
+	if( scale <= 0.0f ){ scale = 1.0f; }
+	UIScale = scale;
+}
+
+//! @brief 2D描画の拡大率を取得（MOD）
+float D3DGraphics::GetUIScale()
+{
+	return UIScale;
+}
+
+//! @brief 変換済み頂点を拡大率を適用して描画（MOD）
+void D3DGraphics::DrawTLPrimitive(D3DPRIMITIVETYPE type, UINT count, TLVERTX *vertices)
+{
+	if( UIScale != 1.0f ){
+		UINT num;
+		switch(type){
+			case D3DPT_LINELIST: num = count*2; break;
+			case D3DPT_LINESTRIP: num = count+1; break;
+			case D3DPT_TRIANGLELIST: num = count*3; break;
+			default: num = count+2; break;
+		}
+		for(UINT i=0; i<num; i++){
+			vertices[i].x *= UIScale;
+			vertices[i].y *= UIScale;
+		}
+	}
+	pd3dDevice->DrawPrimitiveUP(type, count, vertices, sizeof(TLVERTX));
+}
+
+//! @brief 垂直同期設定からプレゼント間隔を決定（MOD）
+static UINT GetPresentInterval()
+{
+	//オリジナル（33fps固定）モードは従来通り
+	if( GameConfig.GetMaxFPS() == -1 ){ return D3DPRESENT_INTERVAL_DEFAULT; }
+	if( GameConfig.GetVSyncFlag() == true ){ return D3DPRESENT_INTERVAL_ONE; }
+	return D3DPRESENT_INTERVAL_IMMEDIATE;
+}
+
+//! @brief テクスチャフィルタを設定（MOD：異方性フィルタリング対応）
+static void SetTextureFilter(LPDIRECT3DDEVICE9 dev)
+{
+	D3DCAPS9 caps;
+	dev->GetDeviceCaps(&caps);
+	DWORD aniso = (DWORD)GameConfig.GetAnisotropy();
+	if( aniso > caps.MaxAnisotropy ){ aniso = caps.MaxAnisotropy; }
+	if( (aniso >= 2)&&(caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC) ){
+		dev->SetSamplerState(0, D3DSAMP_MAXANISOTROPY, aniso);
+		dev->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC);
+	}
+	else{
+		dev->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	}
+	dev->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	dev->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+}
+
 //! @brief 初期化@n
 //! （DirectX 9）
 //! @param WindowCtrl WindowControlクラスのポインタ
 //! @param TextureFontFilename 使用するテクスチャフォントのファイル名
-//! @param fullscreen false：ウィンドウ表示　true：フルスクリーン用表示
-//! @param language 言語選択（English/Japanese：0、English/Korean：1）
-//! @return 成功：0　失敗：1
+//! @param fullscreen false: ウィンドウ表示　true: フルスクリーン用表示
+//! @param language 言語選択（English/Japanese: 0、English/Korean: 1）
+//! @return 成功: 0　失敗: 1
 int D3DGraphics::InitD3D(WindowControl *WindowCtrl, const char *TextureFontFilename, bool fullscreen, int language)
 {
 	if( WindowCtrl == NULL ){ return 1; }
@@ -174,6 +235,7 @@ int D3DGraphics::InitD3D(WindowControl *WindowCtrl, const char *TextureFontFilen
 		d3dpp.BackBufferHeight = rec.bottom;
 		d3dpp.BackBufferFormat = D3DFMT_UNKNOWN;
 		d3dpp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+		d3dpp.PresentationInterval = GetPresentInterval();
 		d3dpp.EnableAutoDepthStencil = TRUE;
 		d3dpp.AutoDepthStencilFormat = D3DFMT_D24S8;
 		d3dpp.FullScreen_RefreshRateInHz = 0;
@@ -187,6 +249,7 @@ int D3DGraphics::InitD3D(WindowControl *WindowCtrl, const char *TextureFontFilen
 		d3dpp.BackBufferHeight = rec.bottom;
 		d3dpp.BackBufferFormat = dispmode.Format;
 		d3dpp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+		d3dpp.PresentationInterval = GetPresentInterval();
 		d3dpp.EnableAutoDepthStencil = TRUE;
 		d3dpp.AutoDepthStencilFormat = D3DFMT_D24S8;
 		d3dpp.FullScreen_RefreshRateInHz = dispmode.RefreshRate;
@@ -310,7 +373,7 @@ int D3DGraphics::InitD3D(WindowControl *WindowCtrl, const char *TextureFontFilen
 //! @brief リセット@n
 //! （ウィンドウ最小化からの復帰　など）
 //! @param WindowCtrl WindowControlクラスのポインタ
-//! @return 成功：0　待ち：1　失敗：2
+//! @return 成功: 0　待ち: 1　失敗: 2
 int D3DGraphics::ResetD3D(WindowControl *WindowCtrl)
 {
 	if( WindowCtrl == NULL ){ return 2; }
@@ -346,6 +409,7 @@ int D3DGraphics::ResetD3D(WindowControl *WindowCtrl)
 		d3dpp.BackBufferHeight = rec.bottom;
 		d3dpp.BackBufferFormat = D3DFMT_UNKNOWN;
 		d3dpp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+		d3dpp.PresentationInterval = GetPresentInterval();
 		d3dpp.EnableAutoDepthStencil = TRUE;
 		d3dpp.AutoDepthStencilFormat = D3DFMT_D24S8;
 		d3dpp.FullScreen_RefreshRateInHz = 0;
@@ -359,6 +423,7 @@ int D3DGraphics::ResetD3D(WindowControl *WindowCtrl)
 		d3dpp.BackBufferHeight = rec.bottom;
 		d3dpp.BackBufferFormat = dispmode.Format;
 		d3dpp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+		d3dpp.PresentationInterval = GetPresentInterval();
 		d3dpp.EnableAutoDepthStencil = TRUE;
 		d3dpp.AutoDepthStencilFormat = D3DFMT_D24S8;
 		d3dpp.FullScreen_RefreshRateInHz = dispmode.RefreshRate;
@@ -440,9 +505,7 @@ int D3DGraphics::InitSubset()
 	pd3dDevice->SetRenderState(D3DRS_LIGHTING, FALSE);
 
 	// テクスチャフィルタを使う
-	pd3dDevice->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-	pd3dDevice->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-	pd3dDevice->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+	SetTextureFilter(pd3dDevice);
 
 	//ミップマップの詳細レベル (LOD) バイアスを指定する。
 	float LODBias = -0.2f;
@@ -479,17 +542,50 @@ int D3DGraphics::InitSubset()
 		return 1;
 	}
 
+	if( CreateMSFonts() != 0 ){
+		return 1;
+	}
+
+	//テクスチャフォント用画像を取得
+	TextureFont = LoadTexture(TextureFontFname, true, false);
+
+	//フォグは再度初期化
+	EnableFogFlag = false;
+
+	return 0;
+}
+
+//! @brief 言語設定に合わせてフォントを作り直す（MOD）
+//! @return 成功：0　失敗：1
+int D3DGraphics::ApplyLanguageFont()
+{
+	if( pd3dDevice == NULL ){ return 1; }
+	if( pxmsfont != NULL ){
+		pxmsfont->Release();
+		pxmsfont = NULL;
+	}
+	if( pxmssmallfont != NULL ){
+		pxmssmallfont->Release();
+		pxmssmallfont = NULL;
+	}
+	return CreateMSFonts();
+}
+
+//! @brief システムフォントを作成（MOD）
+//! @return 成功：0　失敗：1
+int D3DGraphics::CreateMSFonts()
+{
 	if( LanguageMode == 1 ){
 		// ---English/Korean---
 
-		//フォント名：Dotum　サイズ：18
+		//フォント名: Dotum　サイズ: 18
 		if( FAILED( D3DXCreateFont( pd3dDevice, (int)(((float)GameConfig.GetScreenHeight() / 480) * -18), 0, FW_NORMAL, 1, FALSE, HANGEUL_CHARSET, OUT_DEFAULT_PRECIS,
 										DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, "Dotum", &pxmsfont) ) 
 		){
 			return 1;
 		}
-		//フォント名：Dotum　サイズ：12
-		if( FAILED( D3DXCreateFont( pd3dDevice, -12, 0, FW_NORMAL, 1, FALSE, HANGEUL_CHARSET, OUT_DEFAULT_PRECIS,
+		//フォント名: Dotum　サイズ: 12
+		if( FAILED( D3DXCreateFont( pd3dDevice, (int)(((float)GameConfig.GetScreenHeight() / 480) * -12), 0, FW_NORMAL, 1, FALSE, HANGEUL_CHARSET, OUT_DEFAULT_PRECIS,
 										DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, "Dotum", &pxmssmallfont) ) 
 		){
 			return 1;
@@ -498,26 +594,20 @@ int D3DGraphics::InitSubset()
 	else{
 		// ---English/Japanese---
 
-		//フォント名：ＭＳ ゴシック　サイズ：18
+		//フォント名: ＭＳ ゴシック　サイズ: 18
 		//if( FAILED( D3DXCreateFont( pd3dDevice, -18, 0, FW_NORMAL, 1, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS,
 		if( FAILED( D3DXCreateFont( pd3dDevice, (int)(((float)GameConfig.GetScreenHeight() / 480) * -18), 0, FW_NORMAL, 1, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS,
-										DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, "ＭＳ ゴシック", &pxmsfont) ) 
+										DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, "MS Gothic", &pxmsfont) ) 
 		){
 			return 1;
 		}
-		//フォント名：ＭＳ ゴシック　サイズ：12
-		if( FAILED( D3DXCreateFont( pd3dDevice, -12, 0, FW_NORMAL, 1, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS,
-										DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, "ＭＳ ゴシック", &pxmssmallfont) ) 
+		//フォント名: ＭＳ ゴシック　サイズ: 12
+		if( FAILED( D3DXCreateFont( pd3dDevice, (int)(((float)GameConfig.GetScreenHeight() / 480) * -12), 0, FW_NORMAL, 1, FALSE, SHIFTJIS_CHARSET, OUT_DEFAULT_PRECIS,
+										DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, "MS Gothic", &pxmssmallfont) ) 
 		){
 			return 1;
 		}
 	}
-
-	//テクスチャフォント用画像を取得
-	TextureFont = LoadTexture(TextureFontFname, true, false);
-
-	//フォグは再度初期化
-	EnableFogFlag = false;
 
 	return 0;
 }
@@ -562,7 +652,7 @@ void D3DGraphics::CleanupD3Dresource()
 
 //! @brief モデルファイルを読み込む（.x）
 //! @param filename ファイル名
-//! @return 成功：モデルのデータ番号（0以上）　失敗：-1
+//! @return 成功: モデルのデータ番号（0以上）　失敗: -1
 int D3DGraphics::LoadModel(const char* filename)
 {
 	if( filename == NULL ){ return -1; }
@@ -604,7 +694,7 @@ int D3DGraphics::LoadModel(const char* filename)
 //! @brief モデルファイルの中間データを作成（モーフィング）
 //! @param idA モデルAのデータ番号
 //! @param idB モデルBのデータ番号
-//! @return 成功：新しいモデルのデータ番号（0以上）　失敗：-1
+//! @return 成功: 新しいモデルのデータ番号（0以上）　失敗: -1
 //! @attention モデルAとモデルBは、頂点数・ポリゴン数・インデックスが同じである必要があります。
 //! @attention それぞれのモデルデータが正しくないか 頂点数が異なる場合、実行に失敗します。
 int D3DGraphics::MorphingModel(int idA, int idB)
@@ -718,7 +808,7 @@ void D3DGraphics::CleanupModel(int id)
 //! @param filename ファイル名
 //! @param texturefont テクスチャフォントフラグ
 //! @param BlackTransparent 黒を透過する
-//! @return 成功：テクスチャのデータ番号（0以上）　失敗：-1
+//! @return 成功: テクスチャのデータ番号（0以上）　失敗: -1
 int D3DGraphics::LoadTexture(const char* filename, bool texturefont, bool BlackTransparent)
 {
 	if( filename == NULL ){ return -1; }
@@ -746,6 +836,17 @@ int D3DGraphics::LoadTexture(const char* filename, bool texturefont, bool BlackT
 	filename = ChangePathDelimiter(filename);
 #endif
 
+	//MOD: HDテクスチャ（hdtex\<元のパス>）があれば、そちらを優先する
+	char hdfilename[MAX_PATH];
+	if( (GameConfig.GetHDTextureFlag() == true)&&(strlen(filename) + 7 < MAX_PATH) ){
+		const char *rel = filename;
+		if( (rel[0] == '.')&&((rel[1] == '\\')||(rel[1] == '/')) ){ rel += 2; }
+		sprintf(hdfilename, "hdtex\\%s", rel);
+		if( GetFileAttributes(hdfilename) != INVALID_FILE_ATTRIBUTES ){
+			filename = hdfilename;
+		}
+	}
+
 	//ファイル情報を取得
 	if( D3DXGetImageInfoFromFile(filename, &info) != D3D_OK ){ return -1; }
 
@@ -754,7 +855,10 @@ int D3DGraphics::LoadTexture(const char* filename, bool texturefont, bool BlackT
 		MipLevels = 1;
 	}
 	else{
+		//MOD: 高解像度テクスチャでも最小ミップのサイズが同程度になるよう段数を増やす
 		MipLevels = 4;//D3DX_DEFAULT;
+		UINT maxsize = info.Width > info.Height ? info.Width : info.Height;
+		while( (maxsize >> (MipLevels+4)) > 0 ){ MipLevels += 1; }
 	}
 
 	//テクスチャを読み込む
@@ -776,7 +880,7 @@ int D3DGraphics::LoadTexture(const char* filename, bool texturefont, bool BlackT
 	char str[32];
 	int width, height;
 	GetTextureSize(id, &width, &height);
-	sprintf(str, "ID：%d (size:%dx%d)", id, width, height);
+	sprintf(str, "ID: %d (size:%dx%d)", id, width, height);
 	OutputLog.WriteLog(LOG_COMPLETE, "", str);
 #endif
 	return id;
@@ -784,7 +888,7 @@ int D3DGraphics::LoadTexture(const char* filename, bool texturefont, bool BlackT
 
 #ifdef ENABLE_DEBUGCONSOLE
 //! @brief デバック用フォントを読み込む
-//! @return 成功：true　失敗：false
+//! @return 成功: true　失敗: false
 //! @attention この関数を呼び出す前に、InitDebugFontData()関数を実行してください。
 bool D3DGraphics::LoadDebugFontTexture()
 {
@@ -908,7 +1012,7 @@ bool D3DGraphics::LoadDebugFontTexture()
 	//OutputLog.WriteLog(LOG_COMPLETE, "", id);
 
 	char str[32];
-	sprintf(str, "ID：%d (size:%dx%d)", id, width, height);
+	sprintf(str, "ID: %d (size:%dx%d)", id, width, height);
 	OutputLog.WriteLog(LOG_COMPLETE, "", str);
 #endif
 
@@ -922,7 +1026,7 @@ bool D3DGraphics::LoadDebugFontTexture()
 //! @param id テクスチャのデータ番号
 //! @param width 幅を受け取るポインタ
 //! @param height 高さを受け取るポインタ
-//! @return 成功：0　失敗：1
+//! @return 成功: 0　失敗: 1
 //! @attention サーフェイスのサイズを取得します。GPUにロードされたサイズであり、テクスチャ（現物）と異なる場合があります。
 int D3DGraphics::GetTextureSize(int id, int *width, int *height)
 {
@@ -980,7 +1084,7 @@ void D3DGraphics::CleanupTexture(int id)
 }
 
 //! @brief 全ての描画処理を開始
-//! @return 成功：0　失敗：1
+//! @return 成功: 0　失敗: 1
 //! @attention 描画処理の最初に呼び出す必要があります。
 int D3DGraphics::StartRender()
 {
@@ -1011,7 +1115,7 @@ int D3DGraphics::StartRender()
 }
 
 //! @brief 全ての描画処理を終了
-//! @return 成功：false　失敗：true
+//! @return 成功: false　失敗: true
 //! @attention 描画処理の最後に呼び出す必要があります。
 bool D3DGraphics::EndRender()
 {
@@ -1169,7 +1273,7 @@ void D3DGraphics::SetWorldTransformHumanWeapon(float x, float y, float z, float 
 //! @param camera_ry カメラの縦軸角度
 //! @param rx 武器のの縦軸角度
 //! @param size 描画サイズ
-//! @note rotation・・　true：現在持っている武器です。　false：予備の武器です。（rx は無視されます）
+//! @note rotation・・　true: 現在持っている武器です。　false: 予備の武器です。（rx は無視されます）
 //! @todo 位置やサイズの微調整
 void D3DGraphics::SetWorldTransformPlayerWeapon(bool rotation, float camera_rx, float camera_ry, float rx, float size)
 {
@@ -1180,11 +1284,12 @@ void D3DGraphics::SetWorldTransformPlayerWeapon(bool rotation, float camera_rx, 
 	D3DXVECTOR3 p1;
 	D3DXMATRIX matWorld1, matWorld2, matWorld3, matWorld4, matWorld5, matWorld6;
 
+	//MOD: 現在の（仮想）解像度から位置を求め、UIの拡大率を適用する
 	if( rotation == true ){
-		p1 = D3DXVECTOR3(HUD_myweapon_x[0], HUD_myweapon_y[0], HUD_myweapon_z[0]);
+		p1 = D3DXVECTOR3((GameConfig.GetScreenWidth() - 140.0f)*UIScale, (GameConfig.GetScreenHeight() - 40.0f)*UIScale, HUD_myweapon_z[0]);
 	}
 	else{
-		p1 = D3DXVECTOR3(HUD_myweapon_x[1], HUD_myweapon_y[1], HUD_myweapon_z[1]);
+		p1 = D3DXVECTOR3((GameConfig.GetScreenWidth() - 72.0f)*UIScale, (GameConfig.GetScreenHeight() - 25.0f)*UIScale, HUD_myweapon_z[1]);
 	}
 
 	pd3dDevice->GetViewport(&pViewport);
@@ -1651,7 +1756,7 @@ void D3DGraphics::RenderMapdata(bool wireframe)
 
 //! @brief マップテクスチャを取得
 //! @param id テクスチャ番号
-//! @return テクスチャのデータ番号（失敗：-1）
+//! @return テクスチャのデータ番号（失敗: -1）
 int D3DGraphics::GetMapTextureID(int id)
 {
 	if( (id < 0)||(TOTAL_BLOCKTEXTURE <= id ) ){ return -1; }
@@ -1684,7 +1789,7 @@ void D3DGraphics::CleanupMapdata()
 
 #ifdef ENABLE_DEBUGLOG
 	//ログに出力
-	OutputLog.WriteLog(LOG_CLEANUP, "Mapdata", "（Vertex data）");
+	OutputLog.WriteLog(LOG_CLEANUP, "Mapdata", "(Vertex data)");
 #endif
 }
 
@@ -1777,7 +1882,7 @@ void D3DGraphics::RenderModel(int id_model, int id_texture, bool darkflag, bool 
 
 //! @brief 板を描画
 //! @param id_texture テクスチャのデータ番号
-//! @param alpha 透明度　（0.0〜1.0　0.0：完全透明）
+//! @param alpha 透明度　（0.0〜1.0　0.0: 完全透明）
 //! @param nomodel 板の描画無効化
 void D3DGraphics::RenderBoard(int id_texture, float alpha, bool nomodel)
 {
@@ -1899,7 +2004,7 @@ void D3DGraphics::Start2DMSFontTextRender()
 //! @brief 文字を表示（システムフォント使用）
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @warning <b>表示は非常に低速です。</b>画面内で何度も呼び出すとパフォーマンスに影響します。
 //! @warning 「改行コードを活用し一度に表示する」「日本語が必要ない文字はテクスチャフォントを活用する」などの対応を講じてください。
@@ -1919,7 +2024,7 @@ void D3DGraphics::Draw2DMSFontText(int x, int y, const char *str, int color)
 	ptextsprite->SetTransform(&matWorld);
 
 	//文字を表示
-	RECT rc = {x, y, 0, 0};
+	RECT rc = {(LONG)(x*UIScale), (LONG)(y*UIScale), 0, 0};
 	pxmsfont->DrawText(ptextsprite, str, -1, &rc, DT_NOCLIP, color);
 
 	//テキストスプライト解放
@@ -1929,7 +2034,7 @@ void D3DGraphics::Draw2DMSFontText(int x, int y, const char *str, int color)
 //! @brief 文字を表示（システムフォント使用）【スケーリング機能付き】
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @attention 640x480相当の解像度から現解像度へスケーリングします。それ以外はDraw2DMSFontText()関数と同等です。
 void D3DGraphics::Draw2DMSFontTextScaling(int x, int y, const char *str, int color)
@@ -1947,7 +2052,7 @@ void D3DGraphics::Draw2DMSFontTextScaling(int x, int y, const char *str, int col
 //! @param y y座標
 //! @param w 横の大きさ
 //! @param h 縦の大きさ
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @warning <b>表示は非常に低速です。</b>画面内で何度も呼び出すとパフォーマンスに影響します。
 //! @warning 「改行コードを活用し一度に表示する」「日本語が必要ない文字はテクスチャフォントを活用する」などの対応を講じてください。
@@ -1967,7 +2072,7 @@ void D3DGraphics::Draw2DMSFontTextCenter(int x, int y, int w, int h, const char 
 	ptextsprite->SetTransform(&matWorld);
 
 	//文字を表示
-	RECT rc = {x, y, x+w, y+h};
+	RECT rc = {(LONG)(x*UIScale), (LONG)(y*UIScale), (LONG)((x+w)*UIScale), (LONG)((y+h)*UIScale)};
 	pxmsfont->DrawText(ptextsprite, str, -1, &rc, DT_CENTER, color);
 
 	//テキストスプライト解放
@@ -1979,7 +2084,7 @@ void D3DGraphics::Draw2DMSFontTextCenter(int x, int y, int w, int h, const char 
 //! @param y y座標
 //! @param w 横の大きさ
 //! @param h 縦の大きさ
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @attention 640x480相当の解像度から現解像度へスケーリングします。それ以外はDraw2DMSFontTextCenter()関数と同等です。
 void D3DGraphics::Draw2DMSFontTextCenterScaling(int x, int y, int w, int h, const char *str, int color)
@@ -1995,7 +2100,7 @@ void D3DGraphics::Draw2DMSFontTextCenterScaling(int x, int y, int w, int h, cons
 //! @brief 文字を表示（システムフォント使用、小さい）
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：可）
+//! @param str 文字列　（改行コード: 可）
 //! @param color 色
 //! @note 基本仕様はDraw2DMSFontText()と同等ですが、文字が小さくなります。
 void D3DGraphics::Draw2DMSSmallFontText(int x, int y, const char *str, int color)
@@ -2012,7 +2117,7 @@ void D3DGraphics::Draw2DMSSmallFontText(int x, int y, const char *str, int color
 	ptextsprite->SetTransform(&matWorld);
 
 	//文字を表示
-	RECT rc = {x, y, 0, 0};
+	RECT rc = {(LONG)(x*UIScale), (LONG)(y*UIScale), 0, 0};
 	pxmssmallfont->DrawText(ptextsprite, str, -1, &rc, DT_NOCLIP, color);
 
 	//テキストスプライト解放
@@ -2045,7 +2150,7 @@ void D3DGraphics::Start2DRender()
 }
 
 //! @brief テクスチャフォントサイズ計算
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param base_w デフォルトの一文字の幅
 //! @param base_h デフォルトの一文字の高さ
 //! @param limitlen デフォルトの文字数
@@ -2070,7 +2175,7 @@ void D3DGraphics::GetFontTextSize(const char *str, int base_w, int base_h, int l
 //! @brief 文字を表示（テクスチャフォント使用）
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @param fontwidth 一文字の幅
 //! @param fontheight 一文字の高さ
@@ -2138,7 +2243,7 @@ void D3DGraphics::Draw2DTextureFontText(int x, int y, const char *str, int color
 		}
 
 		//表示
-		pd3dDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, pBoxVertices, sizeof(TLVERTX));
+		DrawTLPrimitive(D3DPT_TRIANGLESTRIP, 2, pBoxVertices);
 	}
 
 	//2D描画用設定を解除
@@ -2148,7 +2253,7 @@ void D3DGraphics::Draw2DTextureFontText(int x, int y, const char *str, int color
 //! @brief 文字を表示（テクスチャフォント使用）【スケーリング機能付き】
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @param fontwidth 一文字の幅
 //! @param fontheight 一文字の高さ
@@ -2166,7 +2271,7 @@ void D3DGraphics::Draw2DTextureFontTextScaling(int x, int y, const char *str, in
 //! @brief 中央寄せに文字を表示（テクスチャフォント使用）
 //! @param x x座標の加算分
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @param fontwidth 一文字の幅
 //! @param fontheight 一文字の高さ
@@ -2181,7 +2286,7 @@ void D3DGraphics::Draw2DTextureFontTextCenter(int x, int y, const char *str, int
 //! @brief 中央寄せに文字を表示（テクスチャフォント使用）【スケーリング機能付き】
 //! @param x x座標の加算分
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @param fontwidth 一文字の幅
 //! @param fontheight 一文字の高さ
@@ -2200,7 +2305,7 @@ void D3DGraphics::Draw2DTextureFontTextCenterScaling(int x, int y, const char *s
 //! @brief 文字を表示（デバック用フォント使用）
 //! @param x x座標
 //! @param y y座標
-//! @param str 文字列　（改行コード：<b>不可</b>）
+//! @param str 文字列　（改行コード: <b>不可</b>）
 //! @param color 色
 //! @attention 一文字の幅および高さは 8x16 固定です。
 //! @attention 文字を二重に重ねて立体感を出さないと見にくくなります。
@@ -2276,13 +2381,11 @@ void D3DGraphics::Draw2DTextureDebugFontText(int x, int y, const char *str, int 
 		}
 
 		//表示
-		pd3dDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, pBoxVertices, sizeof(TLVERTX));
+		DrawTLPrimitive(D3DPT_TRIANGLESTRIP, 2, pBoxVertices);
 	}
 
 	//テクスチャフィルタ有効化
-	pd3dDevice->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-	pd3dDevice->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-	pd3dDevice->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+	SetTextureFilter(pd3dDevice);
 
 	//2D描画用設定を解除
 	End2DRender();
@@ -2326,7 +2429,7 @@ void D3DGraphics::Draw2DLine(int x1, int y1, int x2, int y2, int color)
 
 	//データ形式を設定し、描画。
 	pd3dDevice->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
-	pd3dDevice->DrawPrimitiveUP(D3DPT_LINELIST, 1, pLineVertices, sizeof(TLVERTX));
+	DrawTLPrimitive(D3DPT_LINELIST, 1, pLineVertices);
 
 	//2D描画用設定を解除
 	End2DRender();
@@ -2367,7 +2470,7 @@ void D3DGraphics::Draw2DCycle(int x, int y, int r, int color)
 
 	//データ形式を設定し、描画。
 	pd3dDevice->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
-	pd3dDevice->DrawPrimitiveUP(D3DPT_LINESTRIP, 16, pLineVertices, sizeof(TLVERTX));
+	DrawTLPrimitive(D3DPT_LINESTRIP, 16, pLineVertices);
 
 	//2D描画用設定を解除
 	End2DRender();
@@ -2414,7 +2517,7 @@ void D3DGraphics::Draw2DBox(int x1, int y1, int x2, int y2, int color)
 
 	//データ形式を設定し、描画。
 	pd3dDevice->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
-	pd3dDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, pBoxVertices, sizeof(TLVERTX));
+	DrawTLPrimitive(D3DPT_TRIANGLESTRIP, 2, pBoxVertices);
 
 	//2D描画用設定を解除
 	End2DRender();
@@ -2485,7 +2588,7 @@ void D3DGraphics::Draw2DTexture(int x, int y, int id, int width, int height, flo
 #endif
 	pd3dDevice->SetTexture( 0, ptextures[id] );
 	pd3dDevice->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
-	pd3dDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, pBoxVertices, sizeof(TLVERTX));
+	DrawTLPrimitive(D3DPT_TRIANGLESTRIP, 2, pBoxVertices);
 
 	//2D描画用設定を解除
 	End2DRender();
@@ -2528,7 +2631,7 @@ void D3DGraphics::End2DRender()
 
 //! @brief 画面のスクリーンショットを保存
 //! @param filename ファイル名
-//! @return 成功：true　失敗：false
+//! @return 成功: true　失敗: false
 bool D3DGraphics::SaveScreenShot(const char* filename)
 {
 	if( filename == NULL ){ return false; }

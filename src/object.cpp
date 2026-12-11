@@ -46,6 +46,62 @@ object::object(class ParameterInfo *in_Param, float x, float y, float z, float r
 	id_model = -1;
 	id_texture = -1;
 	DarkModelFlag = false;
+
+	//MOD: 描画補間
+	for(int i=0; i<4; i++){ ip_prev[i] = 0.0f; ip_save[i] = 0.0f; }
+	ip_prev_enable = false;
+	ip_maxdist = 25.0f;
+}
+
+//! @brief 描画補間用に現在の座標を記録（MOD）
+void object::IP_Snapshot()
+{
+	ip_prev[0] = pos_x;
+	ip_prev[1] = pos_y;
+	ip_prev[2] = pos_z;
+	ip_prev[3] = rotation_x;
+	ip_prev_enable = EnableFlag;
+}
+
+//! @brief 角度を補間（MOD）
+static float IP_LerpAngle(float a, float b, float t)
+{
+	float d = b - a;
+	while( d > (float)M_PI ){ d -= (float)M_PI*2; }
+	while( d < (float)M_PI*-1 ){ d += (float)M_PI*2; }
+	return a + d*t;
+}
+
+//! @brief 描画補間を適用（MOD）
+//! @param alpha 0.0：前回ロジック　1.0：現在
+void object::IP_Apply(float alpha)
+{
+	ip_save[0] = pos_x;
+	ip_save[1] = pos_y;
+	ip_save[2] = pos_z;
+	ip_save[3] = rotation_x;
+
+	if( alpha >= 1.0f ){ return; }
+	if( (ip_prev_enable == false)||(EnableFlag == false) ){ return; }
+
+	float dx = pos_x - ip_prev[0];
+	float dy = pos_y - ip_prev[1];
+	float dz = pos_z - ip_prev[2];
+	if( dx*dx + dy*dy + dz*dz > ip_maxdist*ip_maxdist ){ return; }
+
+	pos_x = ip_prev[0] + dx*alpha;
+	pos_y = ip_prev[1] + dy*alpha;
+	pos_z = ip_prev[2] + dz*alpha;
+	rotation_x = IP_LerpAngle(ip_prev[3], rotation_x, alpha);
+}
+
+//! @brief 描画補間を解除（MOD）
+void object::IP_Restore()
+{
+	pos_x = ip_save[0];
+	pos_y = ip_save[1];
+	pos_z = ip_save[2];
+	rotation_x = ip_save[3];
 }
 
 //! @brief ディストラクタ
@@ -160,6 +216,13 @@ void object::Render(D3DGraphics *d3dg, bool NoModel)
 human::human(class ParameterInfo *in_Param, float x, float y, float z, float rx, int id_param, int dataid, signed short int p4, int team, bool flag)
 {
 	//HumanParameter data;
+
+	render_add_rx = 0.0f;
+	render_add_ry = 0.0f;
+	render_add_y = 0.0f;
+	render_add_side = 0.0f;
+	ip_prev_h[0] = ip_prev_h[1] = 0.0f;
+	ip_save_h[0] = ip_save_h[1] = 0.0f;
 
 	Param = in_Param;
 	pos_x = x;
@@ -967,6 +1030,72 @@ void human::SetRxRy(float rx, float ry)
 {
 	rotation_x = rx;
 	armrotation_y = ry;
+}
+
+//! @brief 描画補間用に現在の座標を記録（MOD）
+void human::IP_Snapshot()
+{
+	object::IP_Snapshot();
+	ip_prev_h[0] = armrotation_y;
+	ip_prev_h[1] = rotation_y;
+}
+
+//! @brief 描画補間を適用（MOD）
+void human::IP_Apply(float alpha)
+{
+	ip_save_h[0] = armrotation_y;
+	ip_save_h[1] = rotation_y;
+	render_add_rx = 0.0f;
+	render_add_ry = 0.0f;
+	render_add_y = 0.0f;
+	render_add_side = 0.0f;
+
+	object::IP_Apply(alpha);
+
+	if( alpha >= 1.0f ){ return; }
+	if( (ip_prev_enable == false)||(EnableFlag == false) ){ return; }
+	armrotation_y = ip_prev_h[0] + (armrotation_y - ip_prev_h[0])*alpha;
+	rotation_y = ip_prev_h[1] + (rotation_y - ip_prev_h[1])*alpha;
+}
+
+//! @brief 描画補間を解除（MOD）
+void human::IP_Restore()
+{
+	object::IP_Restore();
+	armrotation_y = ip_save_h[0];
+	rotation_y = ip_save_h[1];
+	render_add_rx = 0.0f;
+	render_add_ry = 0.0f;
+	render_add_y = 0.0f;
+	render_add_side = 0.0f;
+}
+
+//! @brief 一人称の腕・武器描画の追加オフセットを設定（MOD）
+//! @param add_rx 追加の横回転（現在の角度からの差分）
+//! @param add_ry 追加の縦回転
+//! @param add_y 追加のY座標（ヘッドボブ）
+//! @param add_side 追加の横方向座標（ヘッドボブ）
+//! @attention IP_Apply()〜IP_Restore()の間で使用すること
+void human::SetRenderArmOffset(float add_rx, float add_ry, float add_y, float add_side)
+{
+	//腕は補間せず、現在の角度＋追加角度で描画する
+	rotation_x = ip_save[3] + add_rx;
+	render_add_ry = add_ry;
+	render_add_rx = 0.0f;
+	render_add_y = add_y;
+	render_add_side = add_side;
+}
+
+//! @brief 空中にいるか（MOD）
+//! @brief 体の傾き（死亡時に倒れる角度）を取得（MOD）
+float human::GetBodyTiltRy()
+{
+	return rotation_y;
+}
+
+bool human::GetAirFlag()
+{
+	return move_y_flag;
 }
 
 //! @brief 全体の回転角度取得
@@ -2182,7 +2311,10 @@ void human::Render(class D3DGraphics *d3dg, class ResourceManager *Resource, boo
 		d3dg->RenderModel(armmodel, id_texture, DarkModelFlag, false, NoModel);
 	}
 	else if( nowweapon == NULL ){	//手ぶら
-		d3dg->SetWorldTransform(pos_x, pos_y + 16.0f, pos_z, rotation_x + (float)M_PI, armry, armmodel_size);
+		//MOD: 一人称の腕描画オフセット
+		float ax = pos_x + cosf(rotation_x*-1)*render_add_side;
+		float az = pos_z + sinf(rotation_x*-1)*render_add_side;
+		d3dg->SetWorldTransform(ax, pos_y + 16.0f + render_add_y, az, rotation_x + render_add_rx + (float)M_PI, armry + render_add_ry, armmodel_size);
 		d3dg->RenderModel(armmodel, id_texture, DarkModelFlag, false, NoModel);
 	}
 	else{							//何か武器を持っている
@@ -2194,12 +2326,19 @@ void human::Render(class D3DGraphics *d3dg, class ResourceManager *Resource, boo
 		Param->GetWeapon(id_param, &paramdata);
 		Resource->GetWeaponModelTexture(id_param, &model, &texture);
 
+		//MOD: 一人称の腕描画オフセット
+		float ax = pos_x + cosf(rotation_x*-1)*render_add_side;
+		float ay = pos_y + 16.0f + render_add_y;
+		float az = pos_z + sinf(rotation_x*-1)*render_add_side;
+		float arx = rotation_x + render_add_rx + (float)M_PI;
+		armry += render_add_ry;
+
 		//腕を描画
-		d3dg->SetWorldTransform(pos_x, pos_y + 16.0f, pos_z, rotation_x + (float)M_PI, armry, armmodel_size);
+		d3dg->SetWorldTransform(ax, ay, az, arx, armry, armmodel_size);
 		d3dg->RenderModel(armmodel, id_texture, DarkModelFlag, false, NoModel);
 
 		//武器を描画
-		d3dg->SetWorldTransformHumanWeapon(pos_x, pos_y + 16.0f, pos_z, paramdata.mx/10*-1, paramdata.my/10, paramdata.mz/10*-1, rotation_x + (float)M_PI, armry, paramdata.size);
+		d3dg->SetWorldTransformHumanWeapon(ax, ay, az, paramdata.mx/10*-1, paramdata.my/10, paramdata.mz/10*-1, arx, armry, paramdata.size);
 		d3dg->RenderModel(model, texture, DarkModelFlag, false, NoModel);
 	}
 }
@@ -2769,6 +2908,7 @@ void smallobject::Render(D3DGraphics *d3dg, bool NoModel)
 //! @brief コンストラクタ
 bullet::bullet(int modelid, int textureid)
 {
+	ip_maxdist = 1.0e6f;	//MOD: 弾は高速なのでワープ判定しない
 	model_size = 1.0f;
 	id_model = modelid;
 	id_texture = textureid;

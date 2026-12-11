@@ -69,6 +69,9 @@
 #pragma warning(disable:4819)		//VC++警告防止
 #include <d3dx9.h>
 #pragma warning(default:4819)
+#ifdef __MINGW32__
+typedef D3DXMATRIX D3DXMATRIXA16;
+#endif
 
 #pragma comment(lib, "d3d9.lib")
 #pragma comment(lib, "d3dx9.lib")
@@ -183,6 +186,9 @@ class D3DGraphics
 	float aspect;						//!< 画面のアスペクト比
 	bool fullscreenflag;				//!< フルスクリーン表示
 	int LanguageMode;					//!< 言語選択
+	float UIScale;						//!< MOD: 2D描画の拡大率（仮想解像度→実解像度）
+	int CreateMSFonts();
+	void DrawTLPrimitive(D3DPRIMITIVETYPE type, UINT count, TLVERTX *vertices);
 	LPD3DXMESH pmesh[MAX_MODEL];				//!< （Xファイル用）D3DXMESHのポインタ
 	DWORD nummaterials[MAX_MODEL];				//!< （Xファイル用）マテリアル数
 	LPDIRECT3DTEXTURE9 ptextures[MAX_TEXTURE];	//!< テクスチャを格納
@@ -307,7 +313,10 @@ public:
 	void SetFullScreenFlag(bool fullscreen);
 	bool GetFullScreenFlag();
 	void SetlanguageMode(int mode);
+	int ApplyLanguageFont();
 	int GetlanguageMode();
+	void SetUIScale(float scale);
+	float GetUIScale();
 	int InitD3D(WindowControl *WindowCtrl, const char *TextureFontFilename, bool fullscreen, int language);
 	int ResetD3D(WindowControl *WindowCtrl);
 	void DestroyD3D();

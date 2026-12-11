@@ -68,10 +68,10 @@
 
 #ifdef ENABLE_MENUOPTIONS
  #define OPTIONS_P1_W 340															//!< オプション画面 No.1　幅
- #define OPTIONS_P1_H (30*6)														//!< オプション画面 No.1　高さ
+ #define OPTIONS_P1_H (30*8)														//!< オプション画面 No.1　高さ
  #define OPTIONS_P1_X (GameConfig.GetScreenWidth() - 360)							//!< オプション画面 No.1　X座標
  #define OPTIONS_P1_Y (MAINMENU_Y+MAINMENU_H - OPTIONS_P1_H - 24)					//!< オプション画面 No.1　Y座標
- #define OPTIONS_P1_DATAS 3															//!< オプション画面 No.1　リンクテキストの数
+ #define OPTIONS_P1_DATAS 4															//!< オプション画面 No.1　リンクテキストの数
  #define OPTIONS_P2_W 600															//!< オプション画面 No.2　幅
  #define OPTIONS_P2_H 360															//!< オプション画面 No.2　高さ
  #define OPTIONS_P2_X ((GameConfig.GetScreenWidth() - OPTIONS_P2_W)/2)				//!< オプション画面 No.2　X座標
@@ -82,6 +82,11 @@
  #define OPTIONS_P3_X ((GameConfig.GetScreenWidth() - OPTIONS_P3_W)/2)				//!< オプション画面 No.3　X座標
  #define OPTIONS_P3_Y (105 + (GameConfig.GetScreenHeight()-105 - OPTIONS_P3_H)/2)	//!< オプション画面 No.3　Y座標
  #define OPTIONS_P3_DATAS 1															//!< オプション画面 No.3　リンクテキストの数
+ #define OPTIONS_P4_W 600															//!< MOD: 追加オプション画面　幅
+ #define OPTIONS_P4_H 360															//!< MOD: 追加オプション画面　高さ
+ #define OPTIONS_P4_X ((GameConfig.GetScreenWidth() - OPTIONS_P4_W)/2)				//!< MOD: 追加オプション画面　X座標
+ #define OPTIONS_P4_Y (105 + (GameConfig.GetScreenHeight()-105 - OPTIONS_P4_H)/2)	//!< MOD: 追加オプション画面　Y座標
+ #define OPTIONS_P4_DATAS 14														//!< MOD: 追加オプション画面　リンクテキストの数
 #if (GRAPHIC_ENGINE == 0)||(GRAPHIC_ENGINE == 1)
  #define OPTIONS_LICENSELINE 26											//!< ライセンス文の行数
 #elif GRAPHIC_ENGINE == 8
@@ -174,6 +179,11 @@ class mainmenu : public D3Dscene
 	MenuLinkTextData Options_p1LinkTextData[OPTIONS_P1_DATAS];		//!< オプション画面 No.1　リンクテキストデータ
 	MenuLinkTextData Options_p2LinkTextData[OPTIONS_P2_DATAS];		//!< オプション画面 No.2　リンクテキストデータ
 	MenuLinkTextData Options_p3LinkTextData[OPTIONS_P3_DATAS];		//!< オプション画面 No.3　リンクテキストデータ
+	MenuLinkTextData Options_p4LinkTextData[OPTIONS_P4_DATAS];		//!< MOD: 追加オプション画面　リンクテキストデータ
+	int Options_p4LinkTextID;						//!< MOD: 追加オプション画面　押されたリンクテキストのID
+	int Options_Language_old;						//!< MOD: 保存前の言語
+	bool Options_VSync_old;							//!< MOD: 保存前の垂直同期
+	int Options_MaxFPS_old;							//!< MOD: 保存前のFPS上限
 	class ScrollbarObject scrollbar_license;		//!< ライセンス文のスクロールバー
 	int Options_p2LinkTextID;						//!< オプション画面 No.2　押されたリンクテキストのID
 	bool Options_FullscreenFlag_old;				//!< オプション画面 No.2　フルスクリーンフラグ
@@ -266,6 +276,23 @@ class maingame : public D3Dscene
 	int time_sound;					//!< サウンドの処理時間
 	int time_render;				//!< 描画の処理時間
 	GameInfo MainGameInfo;			//!< リザルト用管理クラス
+	float bob_phase;				//!< MOD: ヘッドボブ位相
+	float bob_amp;					//!< MOD: ヘッドボブ強さ（0.0〜1.0）
+	float bob_prev_phase;			//!< MOD: 前回ロジック時のヘッドボブ位相
+	float bob_prev_amp;				//!< MOD: 前回ロジック時のヘッドボブ強さ
+	float bob_lastx;				//!< MOD: 前回のプレイヤー座標X
+	float bob_lastz;				//!< MOD: 前回のプレイヤー座標Z
+	bool bob_lastvalid;				//!< MOD: 前回のプレイヤー座標が有効か
+	bool Pause_flag;				//!< MOD: 一時停止メニュー表示中
+	int pause_mouseX;				//!< MOD: 一時停止メニューのマウスX座標
+	int pause_mouseY;				//!< MOD: 一時停止メニューのマウスY座標
+	void OpenPauseMenu();
+	void ClosePauseMenu(bool exitmission);
+	void InputPause();
+	void RenderPause();
+	int GetPauseLinkID(int mx, int my);
+	void ProcessHeadBob(human *myHuman);
+	virtual void AdjustRenderCamera(float alpha);
 	bool CheckInputControl(int CheckKey, int mode);
 	void InputPlayer(human *myHuman, int mouse_x, int mouse_y, float MouseSensitivity);
 	void InputViewCamera(int mouse_x, int mouse_y, float MouseSensitivity);
@@ -298,6 +325,7 @@ public:
 	void Process();
 	void Sound();
 	void Destroy();
+	virtual void SaveInterpState();
 };
 
 //! @brief リザルト画面管理クラス
@@ -312,7 +340,7 @@ public:
 };
 
 void InitScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMenu, briefing *Briefing, maingame *MainGame, result *Result);
-void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMenu, briefing *Briefing, maingame *MainGame, result *Result, unsigned int framecnt);
+void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMenu, briefing *Briefing, maingame *MainGame, result *Result, unsigned int framecnt, bool dologic, bool dorender);
 int ChangeWindowMode(WindowControl *WindowCtrl, D3DGraphics *d3dg, InputControl *inputCtrl, scene *RecoveryScene, bool fullscreen);
 
 #endif

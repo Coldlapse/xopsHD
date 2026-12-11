@@ -60,8 +60,8 @@ void WindowControl::SetParam(HINSTANCE in_hInstance, int in_nCmdShow)
 //! @param title ウィンドウタイトル
 //! @param width ウィンドウの幅
 //! @param height ウィンドウの高さ
-//! @param fullscreen false：ウィンドウ表示　true：フルスクリーン用表示
-//! @return 成功：true　失敗：false
+//! @param fullscreen false: ウィンドウ表示　true: フルスクリーン用表示
+//! @return 成功: true　失敗: false
 //! @warning 先にSetParam()関数で設定しておく必要があります。
 bool WindowControl::InitWindow(const char* title, int width, int height, bool fullscreen)
 {
@@ -141,8 +141,8 @@ LRESULT WINAPI WindowControl::WindowProc(HWND hWnd, UINT msg, WPARAM wParam, LPA
 }
 
 //! @brief ウィンドウの表示モード切り替え
-//! @param fullscreen false：ウィンドウ表示　true：フルスクリーン用表示
-//! @return 成功：true　失敗：false
+//! @param fullscreen false: ウィンドウ表示　true: フルスクリーン用表示
+//! @return 成功: true　失敗: false
 bool WindowControl::ChangeWindowMode(bool fullscreen)
 {
 	if( hWnd == NULL ){ return false; }
@@ -183,7 +183,7 @@ HWND WindowControl::GethWnd()
 }
 
 //! @brief ウィンドウメッセージを処理（メインループ判定）
-//! @return アイドル状態：0　ゲームのメイン処理実行：1　ウィンドウが閉じた：-1
+//! @return アイドル状態: 0　ゲームのメイン処理実行: 1　ウィンドウが閉じた: -1
 //! @attention 本関数から「1」が返された場合に限り、ゲームのメイン処理を実行してください。
 //! @attention 本関数から「-1」が返された場合、各リソースやインターフェースを解放し、ゲームを終了してください。
 int WindowControl::CheckMainLoop()
@@ -261,17 +261,17 @@ void GetOperatingEnvironment()
 	}
 
 	//OS情報をログに出力
-	sprintf(str, "OS Name：%s %s (%s)", OSname, OSver, OSbit);
+	sprintf(str, "OS Name: %s %s (%s)", OSname, OSver, OSbit);
 	OutputLog.WriteLog(LOG_CHECK, "Environment", str);
 
 
 	//言語情報をログに出力
-	sprintf(str, "OS Language：0x%04hx / 0x%04hx", GetSystemDefaultLangID(), GetUserDefaultLangID());
+	sprintf(str, "OS Language: 0x%04hx / 0x%04hx", GetSystemDefaultLangID(), GetUserDefaultLangID());
 	OutputLog.WriteLog(LOG_CHECK, "Environment", str);
 }
 #endif
 
-//! @brief fps（Frames Per Second：フレームレート）計算
+//! @brief fps（Frames Per Second: フレームレート）計算
 //! @param getcnt fpsを取得する周期（フレーム単位）
 //! @return fps数
 float GetFps(int getcnt)
@@ -298,8 +298,8 @@ float GetFps(int getcnt)
 	return pfps;
 }
 
-//! @brief fps（Frames Per Second：フレームレート）調整
-//! @return 調整を実施：true　　調整を実施せず：false
+//! @brief fps（Frames Per Second: フレームレート）調整
+//! @return 調整を実施: true　　調整を実施せず: false
 //! @attention WindowControlクラスを初期化しないと、タイマーの精度が出ません。
 bool ControlFps()
 {

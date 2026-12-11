@@ -79,7 +79,7 @@ void DebugLog::SetLogName(const char* name)
 }
 
 //! @brief ログファイルを新規作成
-//! @return 成功：false　失敗:true
+//! @return 成功: false　失敗:true
 //! @warning EnableOutputLog()関数実行後に、この関数を実行する必要があります。
 //! @attention 既にファイルが存在する場合、上書き保存されます。既存のファイルは失われます。
 bool DebugLog::MakeLog()
@@ -136,7 +136,7 @@ bool DebugLog::MakeLog()
 //! @param tag 出力モードを表す定数
 //! @param title タイトル
 //! @param id ID
-//! @return 成功：false　失敗:true
+//! @return 成功: false　失敗:true
 //! @attention WriteLog(int tag, const char* title, const char* text)関数をオーバーロードします。
 bool DebugLog::WriteLog(int tag, const char* title, int id)
 {
@@ -146,7 +146,7 @@ bool DebugLog::WriteLog(int tag, const char* title, int id)
 	if( OutputFlag == false ){ return true; }
 
 	char str[16];
-	sprintf(str, "ID：%d", id);
+	sprintf(str, "ID: %d", id);
 
 	//オーバーロード
 	return WriteLog(tag, title, str);
@@ -156,7 +156,7 @@ bool DebugLog::WriteLog(int tag, const char* title, int id)
 //! @param tag 出力モードを表す定数
 //! @param title タイトル
 //! @param text 本文
-//! @return 成功：false　失敗:true
+//! @return 成功: false　失敗:true
 //! @attention 前回、初期化（LOG_INIT）か読み込み（LOG_LOAD）が指定された状態で、完了（LOG_COMPLETE）が指定されなかった場合、先にエラー（LOG_ERROR）情報を記憶します。
 //! @attention すなわち、初期化か読み込みを記録した場合、次に完了が記録されなければ、自動的にエラーとして記録します。
 bool DebugLog::WriteLog(int tag, const char* title, const char* text)

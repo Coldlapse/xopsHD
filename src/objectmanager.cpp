@@ -2593,7 +2593,8 @@ int ObjectManager::CheckGameOverorComplete()
 
 	//ゲームオーバー判定
 	if( HumanIndex[Player_HumanID].GetEnableFlag() == true ){	//操作対象が有効ならば　（注：裏技による変更対策）
-		if( HumanIndex[Player_HumanID].GetDeadFlag() == true ){		//プレイヤーが死亡していれば
+		//MOD: 倒れ終わるのを待たず、HPが 0 になった時点でゲームオーバーとする
+		if( HumanIndex[Player_HumanID].GetHP() <= 0 ){		//プレイヤーが死亡していれば
 			return 2;
 		}
 	}
@@ -3002,6 +3003,42 @@ int ObjectManager::SortEffect(float camera_x, float camera_y, float camera_z, ef
 	}
 
 	return cnt;
+}
+
+//! @brief 描画補間用に全オブジェクトの座標を記録（MOD）
+void ObjectManager::IP_Snapshot()
+{
+	if( HumanIndex == NULL ){ return; }
+	for(int i=0; i<MAX_HUMAN; i++){ HumanIndex[i].IP_Snapshot(); }
+	for(int i=0; i<MAX_WEAPON; i++){ WeaponIndex[i].IP_Snapshot(); }
+	for(int i=0; i<MAX_SMALLOBJECT; i++){ SmallObjectIndex[i].IP_Snapshot(); }
+	for(int i=0; i<MAX_BULLET; i++){ BulletIndex[i].IP_Snapshot(); }
+	for(int i=0; i<MAX_GRENADE; i++){ GrenadeIndex[i].IP_Snapshot(); }
+	for(int i=0; i<MAX_EFFECT; i++){ EffectIndex[i].IP_Snapshot(); }
+}
+
+//! @brief 描画補間を適用（MOD）
+void ObjectManager::IP_Apply(float alpha)
+{
+	if( HumanIndex == NULL ){ return; }
+	for(int i=0; i<MAX_HUMAN; i++){ HumanIndex[i].IP_Apply(alpha); }
+	for(int i=0; i<MAX_WEAPON; i++){ WeaponIndex[i].IP_Apply(alpha); }
+	for(int i=0; i<MAX_SMALLOBJECT; i++){ SmallObjectIndex[i].IP_Apply(alpha); }
+	for(int i=0; i<MAX_BULLET; i++){ BulletIndex[i].IP_Apply(alpha); }
+	for(int i=0; i<MAX_GRENADE; i++){ GrenadeIndex[i].IP_Apply(alpha); }
+	for(int i=0; i<MAX_EFFECT; i++){ EffectIndex[i].IP_Apply(alpha); }
+}
+
+//! @brief 描画補間を解除（MOD）
+void ObjectManager::IP_Restore()
+{
+	if( HumanIndex == NULL ){ return; }
+	for(int i=0; i<MAX_HUMAN; i++){ HumanIndex[i].IP_Restore(); }
+	for(int i=0; i<MAX_WEAPON; i++){ WeaponIndex[i].IP_Restore(); }
+	for(int i=0; i<MAX_SMALLOBJECT; i++){ SmallObjectIndex[i].IP_Restore(); }
+	for(int i=0; i<MAX_BULLET; i++){ BulletIndex[i].IP_Restore(); }
+	for(int i=0; i<MAX_GRENADE; i++){ GrenadeIndex[i].IP_Restore(); }
+	for(int i=0; i<MAX_EFFECT; i++){ EffectIndex[i].IP_Restore(); }
 }
 
 //! @brief オブジェクトの描画処理

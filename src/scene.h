@@ -56,6 +56,7 @@ public:
 	virtual void Process();
 	virtual bool RenderMain();
 	virtual void Destroy();
+	virtual void SaveInterpState();
 	float GetEffectAlpha(unsigned int tframecnt, float MaxAlpha, float timingsec, float offsetsec, bool reversal);
 	float GetEffectAlphaLoop(unsigned int tframecnt, float MaxAlpha, float timingsec, bool reversal);
 };
@@ -88,8 +89,11 @@ protected:
 	float camera_z;			//!< カメラ座標
 	float camera_rx;		//!< カメラ回転角度
 	float camera_ry;		//!< カメラ回転角度
+	float prev_camera[5];	//!< MOD: 前回ロジック時のカメラ（描画補間用）
+	float render_camera_base[5];	//!< MOD: 補間前（現在）のカメラ
 	virtual void Render3D();
 	virtual void Render2D();
+	virtual void AdjustRenderCamera(float alpha);
 
 public:
 	D3Dscene();
@@ -98,7 +102,22 @@ public:
 	virtual void Process();
 	virtual void Sound();
 	virtual bool RenderMain();
+	virtual void SaveInterpState();
 };
+
+//! @brief MOD: UIスケーリングの有効範囲（このオブジェクトの生存中、2D描画を仮想解像度で行う）
+class UIScaleScope
+{
+	class D3DGraphics *d3dg;
+	bool active;
+public:
+	UIScaleScope(class D3DGraphics *in_d3dg);
+	~UIScaleScope();
+	float GetScale();
+};
+
+extern float SceneInterpAlpha;	//!< MOD: 描画補間係数（0.0〜1.0）
+extern bool SceneInterpValid;	//!< MOD: 描画補間用データが有効か
 
 #ifndef H_LAYERLEVEL
  #define H_LAYERLEVEL 3		//!< Select include file.

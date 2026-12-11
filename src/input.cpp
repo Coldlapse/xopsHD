@@ -56,6 +56,10 @@ InputControl::InputControl()
 #if INPUT_INTERFACE == 0
 	point_lt.x = 0;
 	point_lt.y = 0;
+	RawMouseFlag = true;
+	RawMouseActive = false;
+	raw_mx = 0;
+	raw_my = 0;
 #endif
 	mbl = false;
 	mbr = false;
@@ -97,6 +101,22 @@ int InputControl::InitInput(WindowControl *WindowCtrl)
 
 	//ウィンドウハンドルを設定
 	hWnd = WindowCtrl->GethWnd();
+
+#if INPUT_INTERFACE == 0
+	//MOD: マウス移動量のみ RawInput で取得する
+	//　（SetCursorPos() 直後の GetCursorPos() が古い座標を返すことがあり、高フレームレート時に視点が跳ねるため）
+	if( RawMouseFlag == true ){
+		RAWINPUTDEVICE Rid;
+		Rid.usUsagePage = 0x01;
+		Rid.usUsage = 0x02;
+		Rid.dwFlags = 0;
+		Rid.hwndTarget = hWnd;
+		if( RegisterRawInputDevices(&Rid, 1, sizeof(Rid)) != FALSE ){
+			SetWindowSubclass(hWnd, RawSubClassProc, 2, (DWORD_PTR)this);
+			RawMouseActive = true;
+		}
+	}
+#endif
 
 #if INPUT_INTERFACE == 1
 	RAWINPUTDEVICE Rid[2];
@@ -169,6 +189,11 @@ void InputControl::DestroyInput()
 
 #if INPUT_INTERFACE == 0
 	InitFlag = false;
+
+	if( RawMouseActive == true ){
+		RemoveWindowSubclass(hWnd, RawSubClassProc, 2);
+		RawMouseActive = false;
+	}
 #elif INPUT_INTERFACE == 1
 	InitFlag = false;
 
@@ -279,6 +304,62 @@ void InputControl::GetRowInput(WPARAM wParam, LPARAM lParam)
 }
 #endif
 
+#if INPUT_INTERFACE == 0
+//! @brief RawInput（マウス）を取得するプロシージャ（MOD）
+LRESULT CALLBACK InputControl::RawSubClassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+    UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+{
+	UNREFERENCED_PARAMETER(uIdSubclass);
+
+	if( uMsg == WM_INPUT ){
+		InputControl* input = (InputControl*)dwRefData;
+		input->ProcRawMouse(lParam);
+	}
+	return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+}
+
+//! @brief RawInput（マウス）の移動量を加算（MOD）
+void InputControl::ProcRawMouse(LPARAM lParam)
+{
+	RAWINPUT raw;
+	UINT size = sizeof(raw);
+	if( GetRawInputData((HRAWINPUT)lParam, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1 ){ return; }
+	if( raw.header.dwType != RIM_TYPEMOUSE ){ return; }
+
+	if( (raw.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) != 0 ){
+		//絶対座標のデバイス（リモートデスクトップ・タブレット等）は、カーソル座標方式に切り替える
+		RawMouseActive = false;
+		RemoveWindowSubclass(hWnd, RawSubClassProc, 2);
+		return;
+	}
+
+	raw_mx += (int)raw.data.mouse.lLastX;
+	raw_my += (int)raw.data.mouse.lLastY;
+}
+#endif
+
+//! @brief RawInputでマウス移動量を取得するフラグ設定（MOD）
+//! @param flag 有効：true　無効：false
+//! @attention InitInput() より前に呼び出すこと。
+void InputControl::SetRawMouseFlag(bool flag)
+{
+#if INPUT_INTERFACE == 0
+	RawMouseFlag = flag;
+#else
+	UNREFERENCED_PARAMETER(flag);
+#endif
+}
+
+//! @brief RawInputでマウス移動量を取得しているか（MOD）
+bool InputControl::GetRawMouseActive()
+{
+#if INPUT_INTERFACE == 0
+	return RawMouseActive;
+#else
+	return false;
+#endif
+}
+
 //! @brief マウス移動量を制限するフラグ設定
 //! @param flag 有効：true　無効：false
 //! @attention マウス入力量がchar型 8bit相当になります。
@@ -329,10 +410,16 @@ void InputControl::GetInputState(bool mousemode)
 		mx = point.x;
 		my = point.y;
 	}
+	else if( RawMouseActive == true ){
+		mx = raw_mx;
+		my = raw_my;
+	}
 	else{
 		mx = point.x - point_lt.x;
 		my = point.y - point_lt.y;
 	}
+	raw_mx = 0;
+	raw_my = 0;
 
 	//マウス座標を前フレーム情報として記録
 	point_lt = point;
@@ -423,6 +510,8 @@ void InputControl::MoveMouseCenter()
 #if INPUT_INTERFACE == 0
 	//前回の座標を書き換え
 	point_lt = point;
+	raw_mx = 0;
+	raw_my = 0;
 #endif
 
 	//スクリーン座標に変換し、座標変更
@@ -474,6 +563,41 @@ void InputControl::GetMouseMovement(int *x, int *y)
 	//マウス座標を代入
 	*x = mx;
 	*y = my;
+}
+
+//! @brief 前回の入力取得以降、まだ処理されていないマウス移動量を取得（MOD）
+//! @param x x軸を受け取る整数値型ポインタ
+//! @param y y軸を受け取る整数値型ポインタ
+//! @attention 内部状態は変更しません。高フレームレート描画時の視点先読みに使用します。
+void InputControl::GetPendingMouseMovement(int *x, int *y)
+{
+	if( (x == NULL)||(y == NULL) ){ return; }
+	*x = 0;
+	*y = 0;
+
+#if INPUT_INTERFACE == 0
+	POINT point;
+	GetCursorPos(&point);
+	ScreenToClient(hWnd, &point);
+	if( RawMouseActive == true ){
+		*x = raw_mx;
+		*y = raw_my;
+	}
+	else{
+		*x = point.x - point_lt.x;
+		*y = point.y - point_lt.y;
+	}
+#elif INPUT_INTERFACE == 1
+	*x = mx_proc;
+	*y = my_proc;
+#endif
+
+	if( MouseLimitFlag == true ){
+		if( *x > 127 ) { *x = 127; }
+		if( *x < -128 ){ *x = -128; }
+		if( *y > 127 ) { *y = 127; }
+		if( *y < -128 ){ *y = -128; }
+	}
 }
 
 //! @brief マウス・左ボタンの入力をチェック（リアルタイム）

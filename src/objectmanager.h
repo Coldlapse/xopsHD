@@ -181,6 +181,9 @@ public:
 	int Process(int cmdF5id, bool demomode, bool screen);
 	bool GetHumanShotInfo(int id, float *ontarget, int *kill, int *headshot);
 	void Render(float camera_x, float camera_y, float camera_z, float camera_rx, float camera_ry, int HidePlayer, bool NoModel);
+	void IP_Snapshot();
+	void IP_Apply(float alpha);
+	void IP_Restore();
 	void RenderLog(int x, int y);
 	void Cleanup();
 };

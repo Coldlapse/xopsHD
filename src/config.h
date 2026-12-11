@@ -84,7 +84,21 @@ class Config
 	int ScreenWidth;					//!< 画面解像度（幅）
 	int ScreenHeight;					//!< 画面解像度（高さ）
 	bool MouseLimitFlag;				//!< マウス移動量制限フラグ
+	bool RawMouseFlag;					//!< RawInputでマウス移動量を取得（MOD）
 	float mastervolume;					//!< 音量
+
+	//MOD 追加設定
+	bool HeadBobFlag;					//!< ヘッドボブ
+	float HeadBobScale;					//!< ヘッドボブの強さ
+	int WindowSizeMode;					//!< 画面サイズ番号
+	int CustomWidth;					//!< カスタム解像度（幅）
+	int CustomHeight;					//!< カスタム解像度（高さ）
+	int MaxFPS;							//!< FPS上限　-1：オリジナル　0：無制限
+	bool VSyncFlag;						//!< 垂直同期
+	bool HDTextureFlag;					//!< HDテクスチャ使用
+	int Anisotropy;						//!< 異方性フィルタリング
+	bool UIScaleFlag;					//!< UIを解像度に合わせて拡大
+	float UIVirtualScale;				//!< 現在の仮想解像度の縮小率（1.0：無効）
 
 public:
 	Config();
@@ -115,14 +129,42 @@ public:
 	const char* GetOriginalkeycodeString(int code);
 
 	bool CreateExtConfig(const char *fname);
-	int LoadExtFile(const char *fname);
+	int LoadExtFile(const char *fname, bool applysize = true);
 	void SetDefaultExtConfig();
 	int GetLanguage();
 	bool GetShowArmFlag();
 	int GetScreenWidth();
 	int GetScreenHeight();
 	bool GetMouseLimitFlag();
+	bool GetRawMouseFlag();
 	float GetVolume();
+	void SetVolume(float volume);
+
+	//MOD 追加設定
+	bool SaveExtFile(const char *fname);
+	void ApplyWindowSize();
+	bool GetWindowSizeFromMode(int mode, int *w, int *h);
+	void GetWindowSizeModeName(int mode, char *out_str);
+	void CycleWindowSizeMode(int dir);
+	void CycleMaxFPS(int dir);
+	void SetLanguage(int lang);
+	void SetShowArmFlag(bool flag);
+	bool GetHeadBobFlag();
+	void SetHeadBobFlag(bool flag);
+	float GetHeadBobScale();
+	int GetWindowSizeMode();
+	void SetWindowSizeMode(int mode);
+	int GetMaxFPS();
+	void SetMaxFPS(int fps);
+	bool GetVSyncFlag();
+	void SetVSyncFlag(bool flag);
+	bool GetHDTextureFlag();
+	void SetHDTextureFlag(bool flag);
+	int GetAnisotropy();
+	bool GetUIScaleFlag();
+	void SetUIScaleFlag(bool flag);
+	float GetUIScaleFactor();
+	void SetUIVirtualScale(float scale);
 };
 
 #endif

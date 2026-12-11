@@ -31,6 +31,39 @@
 
 #include "scene.h"
 
+float SceneInterpAlpha = 1.0f;
+bool SceneInterpValid = false;
+extern class ObjectManager ObjMgr;
+
+//! @brief UIスケーリング開始（MOD）
+UIScaleScope::UIScaleScope(D3DGraphics *in_d3dg)
+{
+	d3dg = in_d3dg;
+	active = false;
+	float scale = GameConfig.GetUIScaleFactor();
+	if( (scale != 1.0f)&&(d3dg != NULL)&&(d3dg->GetUIScale() == 1.0f) ){
+		GameConfig.SetUIVirtualScale(scale);
+		d3dg->SetUIScale(scale);
+		active = true;
+	}
+}
+
+//! @brief UIスケーリング終了（MOD）
+UIScaleScope::~UIScaleScope()
+{
+	if( active == true ){
+		GameConfig.SetUIVirtualScale(1.0f);
+		d3dg->SetUIScale(1.0f);
+	}
+}
+
+//! @brief 現在の拡大率を取得（MOD）
+float UIScaleScope::GetScale()
+{
+	if( active == true ){ return d3dg->GetUIScale(); }
+	return 1.0f;
+}
+
 //! @brief コンストラクタ
 scene::scene()
 {
@@ -103,6 +136,10 @@ bool scene::RenderMain()
 
 	return d3dg->EndRender();
 }
+
+//! @brief 描画補間用の状態記録（MOD）
+void scene::SaveInterpState()
+{}
 
 //! @brief シーン解放処理
 void scene::Destroy()
@@ -197,10 +234,14 @@ bool D2Dscene::RenderMain()
 {
 	if( d3dg->StartRender() ){ return true; }
 
-	d3dg->Draw2DTexture(0, 0, gametitle, GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), 0.4f);
-	d3dg->Draw2DBox(11, 11, GameConfig.GetScreenWidth() - 10, GameConfig.GetScreenHeight() - 10, d3dg->GetColorCode(0.0f,0.0f,0.0f,0.75f));
+	{
+		UIScaleScope uiscale(d3dg);
 
-	Render2D();
+		d3dg->Draw2DTexture(0, 0, gametitle, GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), 0.4f);
+		d3dg->Draw2DBox(11, 11, GameConfig.GetScreenWidth() - 10, GameConfig.GetScreenHeight() - 10, d3dg->GetColorCode(0.0f,0.0f,0.0f,0.75f));
+
+		Render2D();
+	}
 
 	d3dg->ScreenBrightness(GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), GameConfig.GetBrightness());
 
@@ -224,6 +265,7 @@ D3Dscene::D3Dscene()
 	camera_z = 0.0f;
 	camera_rx = 0.0f;
 	camera_ry = 0.0f;
+	for(int i=0; i<5; i++){ prev_camera[i] = 0.0f; render_camera_base[i] = 0.0f; }
 }
 
 //! @brief ディストラクタ
@@ -264,12 +306,95 @@ void D3Dscene::Render2D()
 //! @attention 失敗した場合、D3DGraphicsクラスのResetD3D()関数を呼び出してください。
 bool D3Dscene::RenderMain()
 {
-	if( d3dg->StartRender() ){ return true; }
+	//MOD: 描画補間（ロジック 33.3Hz の間を補間して描画する）
+	float alpha = 1.0f;
+	if( (GameConfig.GetMaxFPS() != -1)&&(SceneInterpValid == true) ){
+		alpha = SceneInterpAlpha;
+		if( alpha < 0.0f ){ alpha = 0.0f; }
+		if( alpha > 1.0f ){ alpha = 1.0f; }
+	}
 
-	Render3D();
-	Render2D();
+	render_camera_base[0] = camera_x;
+	render_camera_base[1] = camera_y;
+	render_camera_base[2] = camera_z;
+	render_camera_base[3] = camera_rx;
+	render_camera_base[4] = camera_ry;
 
-	d3dg->ScreenBrightness(GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), GameConfig.GetBrightness());
+	if( alpha < 1.0f ){
+		float dx = camera_x - prev_camera[0];
+		float dy = camera_y - prev_camera[1];
+		float dz = camera_z - prev_camera[2];
+		if( dx*dx + dy*dy + dz*dz < 25.0f*25.0f ){
+			camera_x = prev_camera[0] + dx*alpha;
+			camera_y = prev_camera[1] + dy*alpha;
+			camera_z = prev_camera[2] + dz*alpha;
 
-	return d3dg->EndRender();
+			float drx = AngleNormalization(camera_rx - prev_camera[3]);
+			float dry = AngleNormalization(camera_ry - prev_camera[4]);
+			camera_rx = prev_camera[3] + drx*alpha;
+			camera_ry = prev_camera[4] + dry*alpha;
+		}
+	}
+	ObjMgr.IP_Apply(alpha);
+	AdjustRenderCamera(alpha);
+
+	//MOD: テスト用フレームログ（環境変数 XOPS_FRAMELOG=ファイル名）
+	{
+		static FILE *flog = NULL;
+		static bool flog_init = false;
+		if( flog_init == false ){
+			flog_init = true;
+			if( getenv("XOPS_FRAMELOG") != NULL ){ flog = fopen(getenv("XOPS_FRAMELOG"), "w"); }
+		}
+		if( flog != NULL ){
+			LARGE_INTEGER f, c;
+			QueryPerformanceFrequency(&f);
+			QueryPerformanceCounter(&c);
+			fprintf(flog, "%.3f %.4f %d %.4f %.4f %.4f %.5f %.5f\n", (double)c.QuadPart*1000.0/(double)f.QuadPart, alpha, (int)SceneInterpValid, camera_x, camera_y, camera_z, camera_rx, camera_ry);
+		}
+	}
+
+	bool ret;
+	if( d3dg->StartRender() ){
+		ret = true;
+	}
+	else{
+		Render3D();
+		{
+			UIScaleScope uiscale(d3dg);
+			Render2D();
+		}
+
+		d3dg->ScreenBrightness(GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), GameConfig.GetBrightness());
+
+		ret = d3dg->EndRender();
+	}
+
+	//補間前の状態に戻す
+	ObjMgr.IP_Restore();
+	camera_x = render_camera_base[0];
+	camera_y = render_camera_base[1];
+	camera_z = render_camera_base[2];
+	camera_rx = render_camera_base[3];
+	camera_ry = render_camera_base[4];
+
+	return ret;
+}
+
+//! @brief 描画直前のカメラ調整（MOD）
+void D3Dscene::AdjustRenderCamera(float alpha)
+{
+	UNREFERENCED_PARAMETER(alpha);
+}
+
+//! @brief 描画補間用の状態記録（MOD）
+void D3Dscene::SaveInterpState()
+{
+	prev_camera[0] = camera_x;
+	prev_camera[1] = camera_y;
+	prev_camera[2] = camera_z;
+	prev_camera[3] = camera_rx;
+	prev_camera[4] = camera_ry;
+	ObjMgr.IP_Snapshot();
+	SceneInterpValid = true;
 }

@@ -122,6 +122,17 @@ public:
 	virtual void SetDarkModelFlag(bool flag);
 	virtual int ProcessObject();
 	virtual void Render(class D3DGraphics *d3dg, bool NoModel);
+
+	//MOD: 描画補間（高フレームレート用）
+protected:
+	float ip_prev[4];		//!< 前回ロジック時の座標・角度
+	float ip_save[4];		//!< 補間前の値（復元用）
+	bool ip_prev_enable;	//!< 前回ロジック時に有効だったか
+	float ip_maxdist;		//!< これ以上移動していたら補間しない（ワープ扱い）
+public:
+	virtual void IP_Snapshot();
+	virtual void IP_Apply(float alpha);
+	virtual void IP_Restore();
 };
 
 //! @brief 人管理クラス
@@ -233,6 +244,22 @@ public:
 	virtual int ProcessObject(class Collision *CollD, class BlockDataInterface *inblockdata, bool AddCollisionFlag, bool player, bool F5mode);
 	virtual int GetGunsightErrorRange();
 	virtual void Render(class D3DGraphics *d3dg, class ResourceManager *Resource, bool DrawArmOnly, bool player, bool NoModel);
+
+	//MOD: 描画補間・一人称の腕表示調整
+protected:
+	float ip_prev_h[2];		//!< 前回ロジック時の armrotation_y, rotation_y
+	float ip_save_h[2];		//!< 補間前の値
+	float render_add_rx;	//!< 腕描画時の追加角度（横）
+	float render_add_ry;	//!< 腕描画時の追加角度（縦）
+	float render_add_y;		//!< 腕描画時の追加座標（Y）
+	float render_add_side;	//!< 腕描画時の追加座標（横方向）
+public:
+	virtual void IP_Snapshot();
+	virtual void IP_Apply(float alpha);
+	virtual void IP_Restore();
+	void SetRenderArmOffset(float add_rx, float add_ry, float add_y, float add_side);
+	bool GetAirFlag();
+	float GetBodyTiltRy();
 };
 
 //! @brief 武器管理クラス

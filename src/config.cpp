@@ -54,6 +54,8 @@ Config::Config()
 	ScreenHeight = 0;
 	MouseLimitFlag = true;
 	mastervolume = 0.0f;
+
+	SetDefaultExtConfig();
 }
 
 //! @brief ディストラクタ
@@ -510,6 +512,107 @@ const char* Config::GetOriginalkeycodeString(int code)
 }
 
 
+//! @brief 画面サイズ番号から解像度を求める（MOD: 解像度拡張）
+//! @param mode WindowSize 番号
+//! @param w 幅を受け取るポインタ
+//! @param h 高さを受け取るポインタ
+//! @return 有効な番号：true
+bool Config::GetWindowSizeFromMode(int mode, int *w, int *h)
+{
+	int sw = 0, sh = 0;
+	switch(mode){
+		case  0: sw =  640; sh =  480; break;
+		case  1: sw =  800; sh =  600; break;
+		case  2: sw = 1024; sh =  768; break;
+		case  3: sw = 1280; sh =  960; break;
+		case  4: sw = 1600; sh = 1200; break;
+		case  5: sw = 1920; sh = 1440; break;
+		case  6: sw = 2880; sh = 2160; break;
+		case 10: sw = 1280; sh =  720; break;
+		case 11: sw = 1600; sh =  900; break;
+		case 12: sw = 1920; sh = 1080; break;
+		case 13: sw = 2560; sh = 1440; break;
+		case 14: sw = 3840; sh = 2160; break;
+		case 15: sw = 1366; sh =  768; break;
+		case 20: sw = 1280; sh =  800; break;
+		case 21: sw = 1680; sh = 1050; break;
+		case 22: sw = 1920; sh = 1200; break;
+		case 23: sw = 2560; sh = 1600; break;
+		case 30: sw = 2560; sh = 1080; break;
+		case 31: sw = 3440; sh = 1440; break;
+		case 99:
+			//デスクトップ（ネイティブ）解像度
+			sw = GetSystemMetrics(SM_CXSCREEN);
+			sh = GetSystemMetrics(SM_CYSCREEN);
+			break;
+		default: return false;
+	}
+	if( (sw < 640)||(sh < 480) ){ sw = 640; sh = 480; }
+	if( w != NULL ){ *w = sw; }
+	if( h != NULL ){ *h = sh; }
+	return true;
+}
+
+//! @brief メニューで選択できる画面サイズ番号の一覧
+static const int WindowSizeModeList[] = {0, 1, 2, 3, 4, 5, 6, 10, 15, 11, 12, 13, 14, 20, 21, 22, 23, 30, 31, 99, -1};
+static const int TotalWindowSizeModeList = sizeof(WindowSizeModeList)/sizeof(int);
+
+//! @brief 画面サイズ番号を次/前へ（MOD）
+//! @param dir 1：次　-1：前
+void Config::CycleWindowSizeMode(int dir)
+{
+	int idx = 0;
+	for(int i=0; i<TotalWindowSizeModeList; i++){
+		if( WindowSizeModeList[i] == WindowSizeMode ){ idx = i; break; }
+	}
+	idx += dir;
+	if( idx < 0 ){ idx = TotalWindowSizeModeList-1; }
+	if( idx >= TotalWindowSizeModeList ){ idx = 0; }
+	WindowSizeMode = WindowSizeModeList[idx];
+}
+
+//! @brief 画面サイズ番号を設定（MOD）
+void Config::SetWindowSizeMode(int mode)
+{
+	WindowSizeMode = mode;
+}
+
+//! @brief FPS上限を次/前へ（MOD）
+//! @param dir 1：次　-1：前
+void Config::CycleMaxFPS(int dir)
+{
+	static const int list[] = {-1, 30, 60, 75, 120, 144, 165, 240, 360, 0};
+	const int total = sizeof(list)/sizeof(int);
+	int idx = 0;
+	for(int i=0; i<total; i++){
+		if( list[i] == MaxFPS ){ idx = i; break; }
+	}
+	idx += dir;
+	if( idx < 0 ){ idx = total-1; }
+	if( idx >= total ){ idx = 0; }
+	MaxFPS = list[idx];
+}
+
+//! @brief 画面サイズ番号の表示名を取得（MOD）
+void Config::GetWindowSizeModeName(int mode, char *out_str)
+{
+	if( out_str == NULL ){ return; }
+	if( mode == -1 ){
+		sprintf(out_str, "CUSTOM %dx%d", CustomWidth, CustomHeight);
+		return;
+	}
+	int w, h;
+	if( GetWindowSizeFromMode(mode, &w, &h) == false ){
+		strcpy(out_str, "???");
+		return;
+	}
+	if( mode == 99 ){
+		sprintf(out_str, "NATIVE %dx%d", w, h);
+		return;
+	}
+	sprintf(out_str, "%dx%d", w, h);
+}
+
 //! @brief 追加設定ファイルを生成する
 //! @param fname ファイル名
 //! @return 成功：true　失敗/不要：false
@@ -537,35 +640,97 @@ bool Config::CreateExtConfig(const char *fname)
 	OutputLog.WriteLog(LOG_LOAD, "Config File (Create .ini)", fname);
 #endif
 
-	fp = fopen(fname, "w");
+	//デフォルト値で書き出す
+	SetDefaultExtConfig();
+
+	//OSの言語が韓国語ならば、韓国語を既定にする
+	if( PRIMARYLANGID(GetUserDefaultLangID()) == LANG_KOREAN ){
+		Language = 1;
+	}
+
+	bool ret = SaveExtFile(fname);
+
+#ifdef ENABLE_DEBUGLOG
+	//ログに出力
+	OutputLog.WriteLog(LOG_COMPLETE, "", "");
+#endif
+	return ret;
+#else
+	return false;
+#endif
+}
+
+//! @brief 追加設定ファイルを保存する（MOD）
+//! @param fname ファイル名
+//! @return 成功：true　失敗：false
+bool Config::SaveExtFile(const char *fname)
+{
+#ifdef ENABLE_ADDCONFIG
+	if( fname == NULL ){ return false; }
+
+	FILE *fp = fopen(fname, "w");
 	if( fp == NULL ){ return false; }
 
 	fprintf(fp, "[Game]\n");
-	fprintf(fp, ";Game language.\n");
-	fprintf(fp, ";  0: English + Japanese  (default)\n");
+	fprintf(fp, ";Game language. (Font character set for mission/briefing text)\n");
+	fprintf(fp, ";  0: English + Japanese\n");
 	fprintf(fp, ";  1: English + Korean\n");
-	fprintf(fp, "Language = 0\n");
+	fprintf(fp, "Language = %d\n", Language);
 	fprintf(fp, "\n");
-	fprintf(fp, ";Show player arm and weapon.\n");
-	fprintf(fp, ";  0: OFF (default)\n");
+	fprintf(fp, ";Show player arm and weapon. (HOME key toggles in game)\n");
+	fprintf(fp, ";  0: OFF\n");
 	fprintf(fp, ";  1: ON\n");
-	fprintf(fp, "ShowArm = 0\n");
+	fprintf(fp, "ShowArm = %d\n", ShowArmFlag ? 1 : 0);
+	fprintf(fp, "\n");
+	fprintf(fp, ";Head bob (camera moves up and down while walking/running).\n");
+	fprintf(fp, ";  0: OFF\n");
+	fprintf(fp, ";  1: ON\n");
+	fprintf(fp, "HeadBob = %d\n", HeadBobFlag ? 1 : 0);
+	fprintf(fp, "\n");
+	fprintf(fp, ";Head bob strength. (0.0 ~ 3.0, default 1.0)\n");
+	fprintf(fp, "HeadBobScale = %.2f\n", HeadBobScale);
 	fprintf(fp, "\n");
 	fprintf(fp, "\n");
 
 	fprintf(fp, "[Graphics]\n");
 	fprintf(fp, ";WindowSize\n");
-	fprintf(fp, ";  0: 640x480  [4:3] (default)\n");
-	fprintf(fp, ";  1: 800x600  [4:3]\n");
-	fprintf(fp, ";  2:1024x768  [4:3]\n");
-	fprintf(fp, ";  3:1280x960  [4:3]\n");
-	fprintf(fp, ";  4:1600x1200 [4:3]\n");
-	fprintf(fp, "; 10:1280x720  [16:9]\n");
-	fprintf(fp, "; 11:1600x900  [16:9]\n");
-	fprintf(fp, "; 12:1920x1080 [16:9]\n");
-	//fprintf(fp, "; 13:2560x1440 [16:9]\n");
-	//fprintf(fp, "; 14:3840x2160 [16:9]\n");
-	fprintf(fp, "WindowSize = 0\n");
+	fprintf(fp, ";  0: 640x480  [4:3]      10:1280x720  [16:9]     20:1280x800  [16:10]\n");
+	fprintf(fp, ";  1: 800x600  [4:3]      15:1366x768  [16:9]     21:1680x1050 [16:10]\n");
+	fprintf(fp, ";  2:1024x768  [4:3]      11:1600x900  [16:9]     22:1920x1200 [16:10]\n");
+	fprintf(fp, ";  3:1280x960  [4:3]      12:1920x1080 [16:9]     23:2560x1600 [16:10]\n");
+	fprintf(fp, ";  4:1600x1200 [4:3]      13:2560x1440 [16:9]     30:2560x1080 [21:9]\n");
+	fprintf(fp, ";  5:1920x1440 [4:3]      14:3840x2160 [16:9]     31:3440x1440 [21:9]\n");
+	fprintf(fp, ";  6:2880x2160 [4:3]\n");
+	fprintf(fp, "; 99: Desktop (native) resolution\n");
+	fprintf(fp, "; -1: Custom (uses CustomWidth / CustomHeight)\n");
+	fprintf(fp, "WindowSize = %d\n", WindowSizeMode);
+	fprintf(fp, "CustomWidth = %d\n", CustomWidth);
+	fprintf(fp, "CustomHeight = %d\n", CustomHeight);
+	fprintf(fp, "\n");
+	fprintf(fp, ";Frame rate limit.\n");
+	fprintf(fp, ";  -1: Original (33 fps, no interpolation)\n");
+	fprintf(fp, ";   0: Unlimited\n");
+	fprintf(fp, ";  60/120/144/...: limit to that value\n");
+	fprintf(fp, ";  (Game logic always runs at the original 33.3 Hz; rendering is interpolated.)\n");
+	fprintf(fp, "MaxFPS = %d\n", MaxFPS);
+	fprintf(fp, "\n");
+	fprintf(fp, ";Vertical sync.\n");
+	fprintf(fp, ";  0: OFF\n");
+	fprintf(fp, ";  1: ON\n");
+	fprintf(fp, "VSync = %d\n", VSyncFlag ? 1 : 0);
+	fprintf(fp, "\n");
+	fprintf(fp, ";Use upscaled textures in the 'hdtex' folder if they exist.\n");
+	fprintf(fp, ";  0: OFF\n");
+	fprintf(fp, ";  1: ON\n");
+	fprintf(fp, "HDTexture = %d\n", HDTextureFlag ? 1 : 0);
+	fprintf(fp, "\n");
+	fprintf(fp, ";Scale menus and HUD with the resolution (keeps the original 640x480 look).\n");
+	fprintf(fp, ";  0: OFF (original pixel size)\n");
+	fprintf(fp, ";  1: ON\n");
+	fprintf(fp, "UIScale = %d\n", UIScaleFlag ? 1 : 0);
+	fprintf(fp, "\n");
+	fprintf(fp, ";Anisotropic filtering level. (0: OFF, 2, 4, 8, 16)\n");
+	fprintf(fp, "Anisotropy = %d\n", Anisotropy);
 	fprintf(fp, "\n");
 	fprintf(fp, "\n");
 
@@ -573,21 +738,20 @@ bool Config::CreateExtConfig(const char *fname)
 	fprintf(fp, ";Limit mouse input control.\n");
 	fprintf(fp, ";  0: OFF\n");
 	fprintf(fp, ";  1: ON (default)\n");
-	fprintf(fp, "MouseLimit = 1\n");
+	fprintf(fp, "MouseLimit = %d\n", MouseLimitFlag ? 1 : 0);
+	fprintf(fp, ";Read mouse movement with Raw Input (smooth view at high frame rates).\n");
+	fprintf(fp, ";  0: OFF (cursor position)\n");
+	fprintf(fp, ";  1: ON (default)\n");
+	fprintf(fp, "RawMouse = %d\n", RawMouseFlag ? 1 : 0);
 	fprintf(fp, "\n");
 	fprintf(fp, "\n");
 
 	fprintf(fp, "[Sounds]\n");
 	fprintf(fp, ";Game sound volume. (0.0 ~ 1.0)\n");
-	fprintf(fp, "MasterVolume = 1.0\n");
+	fprintf(fp, "MasterVolume = %.2f\n", mastervolume);
 	fprintf(fp, "\n");
 
 	fclose(fp);
-
-#ifdef ENABLE_DEBUGLOG
-	//ログに出力
-	OutputLog.WriteLog(LOG_COMPLETE, "", "");
-#endif
 	return true;
 #else
 	return false;
@@ -597,10 +761,14 @@ bool Config::CreateExtConfig(const char *fname)
 //! @brief 追加設定ファイルを読み込む
 //! @param fname ファイル名
 //! @return 成功：0　失敗：1
-int Config::LoadExtFile(const char *fname)
+int Config::LoadExtFile(const char *fname, bool applysize)
 {
+	int keep_w = ScreenWidth;
+	int keep_h = ScreenHeight;
+	SetDefaultExtConfig();
+
 #ifdef ENABLE_ADDCONFIG
-	if( fname == NULL ){ return 1; }
+	if( fname == NULL ){ if( applysize == true ){ ApplyWindowSize(); } return 1; }
 
 	INIFileInterface INIConfig;
 	int mode;
@@ -619,32 +787,52 @@ int Config::LoadExtFile(const char *fname)
 
 	//表示言語取得
 	Language = INIConfig.GetINIFileInt("Game", "Language", 0, NULL);
+	if( (Language < 0)||(1 < Language) ){ Language = 0; }
 
 	//腕表示フラグ取得
 	mode = INIConfig.GetINIFileInt("Game", "ShowArm", 0, NULL);
 	if( mode == 0 ){ ShowArmFlag = false; }
 	else{ ShowArmFlag = true; }
 
+	//ヘッドボブ
+	mode = INIConfig.GetINIFileInt("Game", "HeadBob", 1, NULL);
+	if( mode == 0 ){ HeadBobFlag = false; }
+	else{ HeadBobFlag = true; }
+	HeadBobScale = INIConfig.GetINIFileFloat("Game", "HeadBobScale", 1.0f, NULL);
+	if( HeadBobScale < 0.0f ){ HeadBobScale = 0.0f; }
+	if( HeadBobScale > 3.0f ){ HeadBobScale = 3.0f; }
+
 	//解像度取得
-	mode = INIConfig.GetINIFileInt("Graphics", "WindowSize", 0, NULL);
-	switch(mode){
-		case  0: ScreenWidth =  640; ScreenHeight =  480; break;
-		case  1: ScreenWidth =  800; ScreenHeight =  600; break;
-		case  2: ScreenWidth = 1024; ScreenHeight =  768; break;
-		case  3: ScreenWidth = 1280; ScreenHeight =  960; break;
-		case  4: ScreenWidth = 1600; ScreenHeight = 1200; break;
-		case 10: ScreenWidth = 1280; ScreenHeight =  720; break;
-		case 11: ScreenWidth = 1600; ScreenHeight =  900; break;
-		case 12: ScreenWidth = 1920; ScreenHeight = 1080; break;
-		case 13: ScreenWidth = 2560; ScreenHeight = 1440; break;
-		case 14: ScreenWidth = 3840; ScreenHeight = 2160; break;
-		default: ScreenWidth = DEFAULT_SCREEN_WIDTH; ScreenHeight = DEFAULT_SCREEN_HEIGHT; break;
-	}
+	WindowSizeMode = INIConfig.GetINIFileInt("Graphics", "WindowSize", 0, NULL);
+	CustomWidth = INIConfig.GetINIFileInt("Graphics", "CustomWidth", 1920, NULL);
+	CustomHeight = INIConfig.GetINIFileInt("Graphics", "CustomHeight", 1080, NULL);
+	if( (WindowSizeMode != -1)&&(GetWindowSizeFromMode(WindowSizeMode, NULL, NULL) == false) ){ WindowSizeMode = 0; }
+
+	//フレームレート
+	MaxFPS = INIConfig.GetINIFileInt("Graphics", "MaxFPS", 0, NULL);
+	if( MaxFPS < -1 ){ MaxFPS = -1; }
+	if( (0 < MaxFPS)&&(MaxFPS < 30) ){ MaxFPS = 30; }
+	mode = INIConfig.GetINIFileInt("Graphics", "VSync", 0, NULL);
+	if( mode == 0 ){ VSyncFlag = false; }
+	else{ VSyncFlag = true; }
+
+	//HDテクスチャ
+	mode = INIConfig.GetINIFileInt("Graphics", "HDTexture", 1, NULL);
+	if( mode == 0 ){ HDTextureFlag = false; }
+	else{ HDTextureFlag = true; }
+	mode = INIConfig.GetINIFileInt("Graphics", "UIScale", 1, NULL);
+	if( mode == 0 ){ UIScaleFlag = false; }
+	else{ UIScaleFlag = true; }
+	Anisotropy = INIConfig.GetINIFileInt("Graphics", "Anisotropy", 8, NULL);
+	if( Anisotropy < 0 ){ Anisotropy = 0; }
+	if( Anisotropy > 16 ){ Anisotropy = 16; }
 
 	//マウス移動量制限フラグ
 	mode = INIConfig.GetINIFileInt("Input", "MouseLimit", 1, NULL);
 	if( mode == 0 ){ MouseLimitFlag = false; }
 	else{ MouseLimitFlag = true; }
+	mode = INIConfig.GetINIFileInt("Input", "RawMouse", 1, NULL);
+	RawMouseFlag = (mode != 0);
 
 	//音量取得
 	mastervolume = INIConfig.GetINIFileFloat("Sounds", "MasterVolume", 1.0f, NULL);
@@ -657,14 +845,33 @@ int Config::LoadExtFile(const char *fname)
 	//ログに出力
 	OutputLog.WriteLog(LOG_COMPLETE, "", "");
 #endif
-
-#else
-	ShowArmFlag = false;
-	ScreenWidth = DEFAULT_SCREEN_WIDTH;
-	ScreenHeight = DEFAULT_SCREEN_HEIGHT;
-	mastervolume = 1.0f;
 #endif
+	if( applysize == true ){
+		ApplyWindowSize();
+	}
+	else{
+		//実行中の解像度は変更しない（再起動後に反映）
+		ScreenWidth = keep_w;
+		ScreenHeight = keep_h;
+	}
 	return 0;
+}
+
+//! @brief 画面サイズ番号を実際の解像度へ反映（MOD）
+void Config::ApplyWindowSize()
+{
+	if( WindowSizeMode == -1 ){
+		ScreenWidth = CustomWidth;
+		ScreenHeight = CustomHeight;
+		if( ScreenWidth < 640 ){ ScreenWidth = 640; }
+		if( ScreenHeight < 480 ){ ScreenHeight = 480; }
+		if( ScreenWidth > 7680 ){ ScreenWidth = 7680; }
+		if( ScreenHeight > 4320 ){ ScreenHeight = 4320; }
+	}
+	else if( GetWindowSizeFromMode(WindowSizeMode, &ScreenWidth, &ScreenHeight) == false ){
+		ScreenWidth = DEFAULT_SCREEN_WIDTH;
+		ScreenHeight = DEFAULT_SCREEN_HEIGHT;
+	}
 }
 
 //! @brief 追加設定値をデフォルトの値で初期化
@@ -672,9 +879,21 @@ void Config::SetDefaultExtConfig()
 {
 	Language = 0;
 	ShowArmFlag = false;
+	HeadBobFlag = true;
+	HeadBobScale = 1.0f;
+	WindowSizeMode = 0;
+	CustomWidth = 1920;
+	CustomHeight = 1080;
 	ScreenWidth = DEFAULT_SCREEN_WIDTH;
 	ScreenHeight = DEFAULT_SCREEN_HEIGHT;
+	MaxFPS = 0;
+	VSyncFlag = false;
+	HDTextureFlag = true;
+	Anisotropy = 8;
+	UIScaleFlag = true;
+	UIVirtualScale = 1.0f;
 	MouseLimitFlag = true;
+	RawMouseFlag = true;
 	mastervolume = 1.0f;
 }
 
@@ -685,6 +904,13 @@ int Config::GetLanguage()
 	return Language;
 }
 
+//! @brief 言語設定を設定（MOD）
+void Config::SetLanguage(int lang)
+{
+	if( (lang < 0)||(1 < lang) ){ lang = 0; }
+	Language = lang;
+}
+
 //! @brief 腕表示フラグを取得
 //! @return フラグ
 bool Config::GetShowArmFlag()
@@ -692,10 +918,41 @@ bool Config::GetShowArmFlag()
 	return ShowArmFlag;
 }
 
+//! @brief 腕表示フラグを設定（MOD）
+void Config::SetShowArmFlag(bool flag)
+{
+	ShowArmFlag = flag;
+}
+
+//! @brief ヘッドボブ（MOD）
+bool Config::GetHeadBobFlag(){ return HeadBobFlag; }
+void Config::SetHeadBobFlag(bool flag){ HeadBobFlag = flag; }
+float Config::GetHeadBobScale(){ return HeadBobScale; }
+
+//! @brief 画面サイズ番号（MOD）
+int Config::GetWindowSizeMode(){ return WindowSizeMode; }
+
+//! @brief FPS上限（MOD）　-1：オリジナル　0：無制限
+int Config::GetMaxFPS(){ return MaxFPS; }
+void Config::SetMaxFPS(int fps){ MaxFPS = fps; }
+
+//! @brief 垂直同期（MOD）
+bool Config::GetVSyncFlag(){ return VSyncFlag; }
+void Config::SetVSyncFlag(bool flag){ VSyncFlag = flag; }
+
+//! @brief HDテクスチャ（MOD）
+bool Config::GetHDTextureFlag(){ return HDTextureFlag; }
+void Config::SetHDTextureFlag(bool flag){ HDTextureFlag = flag; }
+
+//! @brief 異方性フィルタリング（MOD）
+int Config::GetAnisotropy(){ return Anisotropy; }
+
 //! @brief 画面解像度（幅）を取得
 //! @return 値
 int Config::GetScreenWidth()
 {
+	//MOD: UIスケーリング中は仮想解像度を返す
+	if( UIVirtualScale != 1.0f ){ return (int)((float)ScreenWidth / UIVirtualScale + 0.5f); }
 	return ScreenWidth;
 }
 
@@ -703,11 +960,37 @@ int Config::GetScreenWidth()
 //! @return 値
 int Config::GetScreenHeight()
 {
+	//MOD: UIスケーリング中は仮想解像度を返す
+	if( UIVirtualScale != 1.0f ){ return (int)((float)ScreenHeight / UIVirtualScale + 0.5f); }
 	return ScreenHeight;
+}
+
+//! @brief UIスケーリング（MOD）
+bool Config::GetUIScaleFlag(){ return UIScaleFlag; }
+void Config::SetUIScaleFlag(bool flag){ UIScaleFlag = flag; }
+
+//! @brief UIの拡大率（実解像度の高さ / 480）を取得（MOD）
+float Config::GetUIScaleFactor()
+{
+	if( UIScaleFlag == false ){ return 1.0f; }
+	if( ScreenHeight <= 480 ){ return 1.0f; }
+	return (float)ScreenHeight / 480.0f;
+}
+
+//! @brief 仮想解像度の縮小率を設定（MOD）　1.0で無効
+void Config::SetUIVirtualScale(float scale)
+{
+	if( scale <= 0.0f ){ scale = 1.0f; }
+	UIVirtualScale = scale;
 }
 
 //! @brief マウス移動量制限フラグ
 //! @return 値
+bool Config::GetRawMouseFlag()
+{
+	return RawMouseFlag;
+}
+
 bool Config::GetMouseLimitFlag()
 {
 	return MouseLimitFlag;
@@ -718,4 +1001,12 @@ bool Config::GetMouseLimitFlag()
 float Config::GetVolume()
 {
 	return mastervolume;
+}
+
+//! @brief 音量を設定（MOD）
+void Config::SetVolume(float volume)
+{
+	if( volume < 0.0f ){ volume = 0.0f; }
+	if( volume > 1.0f ){ volume = 1.0f; }
+	mastervolume = volume;
 }

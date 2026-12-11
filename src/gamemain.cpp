@@ -57,6 +57,23 @@ GameInfo GameInfoData;				//!< ゲームの状態
 EventControl Event[TOTAL_EVENTLINE];	//!< イベント制御クラス
 
 
+//! @brief 設定に合わせて音量を反映（MOD）
+void ApplySoundVolume()
+{
+	float volume;
+	if( GameConfig.GetSoundFlag() == false ){
+		volume = 0.0f;
+	}
+	else{
+#ifdef ENABLE_ADDCONFIG
+		volume = GameConfig.GetVolume();
+#else
+		volume = 1.0f;
+#endif
+	}
+	SoundCtrl.SetVolume(volume);
+}
+
 //! @brief 基本的な初期化処理
 int InitGame(WindowControl *WindowCtrl, int mode, char *MIFpath)
 {
@@ -64,11 +81,12 @@ int InitGame(WindowControl *WindowCtrl, int mode, char *MIFpath)
 
 	//D3DGraphicsクラス初期化
 	if( d3dg.InitD3D(WindowCtrl, "data\\char.dds", GameConfig.GetFullscreenFlag(), GameConfig.GetLanguage()) ){
-		WindowCtrl->ErrorInfo("Direct3Dの作成に失敗しました");
+		WindowCtrl->ErrorInfo("Failed to create Direct3D");
 		return 1;
 	}
 
 	//InputControlクラス初期化
+	inputCtrl.SetRawMouseFlag( GameConfig.GetRawMouseFlag() );
 	if( inputCtrl.InitInput(WindowCtrl) ){
 		WindowCtrl->ErrorInfo("Input initialization error");
 		return 1;
@@ -176,7 +194,7 @@ int ResetGame(WindowControl *WindowCtrl)
 		return 1;
 	}
 	//if( ReturnCode == 2 ){
-		//WindowCtrl->ErrorInfo("Resetに失敗しました");
+		//WindowCtrl->ErrorInfo("Failed to reset Direct3D device");
 		//WindowCtrl->CloseWindow();
 		return -1;
 	//}
@@ -531,6 +549,9 @@ mainmenu::~mainmenu()
 
 int mainmenu::Create()
 {
+	//MOD: メニューの配置は仮想解像度で計算する
+	UIScaleScope uiscale(d3dg);
+
 	char bdata[MAX_PATH];
 	char pdata[MAX_PATH];
 	int blockflag, pointflag;
@@ -636,10 +657,17 @@ int mainmenu::Recovery()
 
 void mainmenu::Input()
 {
+	//MOD: メニューは仮想解像度で処理する
+	UIScaleScope uiscale(d3dg);
+
 	inputCtrl->GetInputState(false);
 
 	//マウス座標を取得
 	inputCtrl->GetMouseMovement(&mainmenu_mouseX, &mainmenu_mouseY);
+	if( uiscale.GetScale() != 1.0f ){
+		mainmenu_mouseX = (int)((float)mainmenu_mouseX / uiscale.GetScale());
+		mainmenu_mouseY = (int)((float)mainmenu_mouseY / uiscale.GetScale());
+	}
 	//if( mainmenu_mouseX < 0 ){ mainmenu_mouseX = 0; }
 	//if( mainmenu_mouseX > GameConfig.GetScreenWidth()-1 ){ mainmenu_mouseX = GameConfig.GetScreenWidth()-1; }
 	//if( mainmenu_mouseY < 0 ){ mainmenu_mouseY = 0; }
@@ -996,20 +1024,60 @@ void mainmenu::CreateOptions()
 	strcpy(Options_p1LinkTextData[0].text, "CONFIG");
 	Options_p1LinkTextData[1].enable = true;
 	Options_p1LinkTextData[1].pos_x = 0;
-	Options_p1LinkTextData[1].pos_y = 90;
+	Options_p1LinkTextData[1].pos_y = 85;
 	Options_p1LinkTextData[1].text_w = 20;
 	Options_p1LinkTextData[1].text_h = 26;
 	Options_p1LinkTextData[1].text_defaultcolor = d3dg->GetColorCode(0.6f,0.6f,1.0f,1.0f);
 	Options_p1LinkTextData[1].text_cursorcolor = d3dg->GetColorCode(1.0f,0.6f,0.6f,1.0f);
-	strcpy(Options_p1LinkTextData[1].text, "SOFTWARE LICENSE");
+	strcpy(Options_p1LinkTextData[1].text, "EXTRA OPTIONS");
 	Options_p1LinkTextData[2].enable = true;
 	Options_p1LinkTextData[2].pos_x = 0;
-	Options_p1LinkTextData[2].pos_y = 150;
+	Options_p1LinkTextData[2].pos_y = 140;
 	Options_p1LinkTextData[2].text_w = 20;
 	Options_p1LinkTextData[2].text_h = 26;
-	Options_p1LinkTextData[2].text_defaultcolor = d3dg->GetColorCode(1.0f,1.0f,1.0f,1.0f);
-	Options_p1LinkTextData[2].text_cursorcolor = d3dg->GetColorCode(0.0f,1.0f,1.0f,1.0f);
-	strcpy(Options_p1LinkTextData[2].text, "< EXIT >");
+	Options_p1LinkTextData[2].text_defaultcolor = d3dg->GetColorCode(0.6f,0.6f,1.0f,1.0f);
+	Options_p1LinkTextData[2].text_cursorcolor = d3dg->GetColorCode(1.0f,0.6f,0.6f,1.0f);
+	strcpy(Options_p1LinkTextData[2].text, "SOFTWARE LICENSE");
+	Options_p1LinkTextData[3].enable = true;
+	Options_p1LinkTextData[3].pos_x = 0;
+	Options_p1LinkTextData[3].pos_y = 200;
+	Options_p1LinkTextData[3].text_w = 20;
+	Options_p1LinkTextData[3].text_h = 26;
+	Options_p1LinkTextData[3].text_defaultcolor = d3dg->GetColorCode(1.0f,1.0f,1.0f,1.0f);
+	Options_p1LinkTextData[3].text_cursorcolor = d3dg->GetColorCode(0.0f,1.0f,1.0f,1.0f);
+	strcpy(Options_p1LinkTextData[3].text, "< EXIT >");
+
+	//MOD: 追加オプション画面　リンクテキスト
+	for(int i=0; i<OPTIONS_P4_DATAS; i++){
+		Options_p4LinkTextData[i].enable = true;
+		Options_p4LinkTextData[i].text_w = 12;
+		Options_p4LinkTextData[i].text_h = 16;
+		Options_p4LinkTextData[i].text_defaultcolor = d3dg->GetColorCode(0.6f,0.6f,1.0f,1.0f);
+		Options_p4LinkTextData[i].text_cursorcolor = d3dg->GetColorCode(1.0f,0.6f,0.6f,1.0f);
+	}
+	Options_p4LinkTextData[0].pos_x = 150;	Options_p4LinkTextData[0].pos_y = 320;	strcpy(Options_p4LinkTextData[0].text, "< SAVE >");
+	Options_p4LinkTextData[1].pos_x = 330;	Options_p4LinkTextData[1].pos_y = 320;	strcpy(Options_p4LinkTextData[1].text, "< CANCEL >");
+	for(int i=0; i<2; i++){
+		Options_p4LinkTextData[i].text_defaultcolor = d3dg->GetColorCode(1.0f,1.0f,1.0f,1.0f);
+		Options_p4LinkTextData[i].text_cursorcolor = d3dg->GetColorCode(0.0f,1.0f,1.0f,1.0f);
+	}
+	for(int i=0; i<4; i++){
+		int l = (i < 3) ? (2 + i*2) : 12;
+		Options_p4LinkTextData[l].pos_x = 230;
+		Options_p4LinkTextData[l].pos_y = 55 + i*30;
+		strcpy(Options_p4LinkTextData[l].text, "[<<]");
+		Options_p4LinkTextData[l+1].pos_x = 530;
+		Options_p4LinkTextData[l+1].pos_y = 55 + i*30;
+		strcpy(Options_p4LinkTextData[l+1].text, "[>>]");
+	}
+	Options_p4LinkTextData[8].pos_x = 30;	Options_p4LinkTextData[8].pos_y = 180;	strcpy(Options_p4LinkTextData[8].text, "[ ] VSYNC");
+	Options_p4LinkTextData[9].pos_x = 30;	Options_p4LinkTextData[9].pos_y = 202;	strcpy(Options_p4LinkTextData[9].text, "[ ] SHOW ARM & WEAPON (HOME KEY)");
+	Options_p4LinkTextData[10].pos_x = 30;	Options_p4LinkTextData[10].pos_y = 224;	strcpy(Options_p4LinkTextData[10].text, "[ ] HEAD BOB");
+	Options_p4LinkTextData[11].pos_x = 30;	Options_p4LinkTextData[11].pos_y = 246;	strcpy(Options_p4LinkTextData[11].text, "[ ] HD TEXTURES (HDTEX FOLDER)");
+	Options_p4LinkTextID = -1;
+	Options_Language_old = GameConfig.GetLanguage();
+	Options_VSync_old = GameConfig.GetVSyncFlag();
+	Options_MaxFPS_old = GameConfig.GetMaxFPS();
 
 
 	//No.2画面　リンクテキスト
@@ -1169,13 +1237,20 @@ void mainmenu::InputOptions()
 			modescreen = 2;
 		}
 		if( ButtonID == 1 ){
+			//MOD: 追加オプション画面
+			modescreen = 4;
+			Options_Language_old = GameConfig.GetLanguage();
+			Options_VSync_old = GameConfig.GetVSyncFlag();
+			Options_MaxFPS_old = GameConfig.GetMaxFPS();
+		}
+		if( ButtonID == 2 ){
 			modescreen = 3;
 
 			//ライセンス文のスクロールバーを一番上にセット
 			scrollbar_license.SetScrollItem(0);
 			scrollbar_license.Input(0, 0, false, 0);
 		}
-		if( ButtonID == 2 ){
+		if( ButtonID == 3 ){
 			modescreen = 0;
 		}
 
@@ -1214,6 +1289,26 @@ void mainmenu::InputOptions()
 		if( inputCtrl->CheckKeyDown(GetEscKeycode()) ){		//ESCキーを処理
 			//modescreen = 1;
 			Options_p2LinkTextID = 2;
+		}
+	}
+
+	else if( modescreen == 4 ){
+		//MOD: 追加オプション画面　リンクテキスト判定処理
+		Options_p4LinkTextID = -1;
+		for(int i=0; i<OPTIONS_P4_DATAS; i++){
+			if( Options_p4LinkTextData[i].enable == true ){
+				if( inputCtrl->CheckMouseButtonUpL() ){
+					if( ((OPTIONS_P4_X + Options_p4LinkTextData[i].pos_x) < mainmenu_mouseX)&&(mainmenu_mouseX < (OPTIONS_P4_X + Options_p4LinkTextData[i].pos_x + (signed)strlen(Options_p4LinkTextData[i].text)*Options_p4LinkTextData[i].text_w))
+						&&((OPTIONS_P4_Y + Options_p4LinkTextData[i].pos_y) < mainmenu_mouseY)&&(mainmenu_mouseY < OPTIONS_P4_Y + Options_p4LinkTextData[i].pos_y + Options_p4LinkTextData[i].text_h)
+					){
+						Options_p4LinkTextID = i;
+					}
+				}
+			}
+		}
+
+		if( inputCtrl->CheckKeyDown(GetEscKeycode()) ){		//ESCキーを処理
+			Options_p4LinkTextID = 1;
 		}
 	}
 
@@ -1269,14 +1364,7 @@ void mainmenu::ProcessOptions()
 			}
 
 			//効果音再設定
-			float volume;
-			if( GameConfig.GetSoundFlag() == false ){
-				volume = 0.0f;
-			}
-			else{
-				volume = 1.0f;
-			}
-			SoundCtrl.SetVolume(volume);
+			ApplySoundVolume();
 
 			//設定ファイル書き込み
 			if( GameConfig.SaveFile("config.dat") == 1 ){
@@ -1372,6 +1460,53 @@ void mainmenu::ProcessOptions()
 		else{
 			Options_KeyConfigID = -1;
 			Options_KeyConfigCnt = 0;
+		}
+	}
+
+	if( modescreen == 4 ){
+		//MOD: 追加オプション画面
+		int id = Options_p4LinkTextID;
+		Options_p4LinkTextID = -1;
+
+		if( id == 0 ){		//Save
+			GameConfig.SaveExtFile("config-openxops.ini");
+			GameConfig.SaveFile("config.dat");
+
+			//言語・垂直同期・FPSモードの変更は、デバイスのリセットで即時反映
+			bool fpsmode_old = (Options_MaxFPS_old == -1);
+			bool fpsmode_new = (GameConfig.GetMaxFPS() == -1);
+			if( (Options_Language_old != GameConfig.GetLanguage())||(Options_VSync_old != GameConfig.GetVSyncFlag())||(fpsmode_old != fpsmode_new) ){
+				d3dg->SetlanguageMode(GameConfig.GetLanguage());
+				ChangeWindowMode(WindowCtrl, d3dg, inputCtrl, this, GameConfig.GetFullscreenFlag());
+			}
+			Options_Language_old = GameConfig.GetLanguage();
+			Options_VSync_old = GameConfig.GetVSyncFlag();
+			Options_MaxFPS_old = GameConfig.GetMaxFPS();
+			modescreen = 1;
+		}
+		if( id == 1 ){		//Cancel
+			GameConfig.LoadExtFile("config-openxops.ini", false);
+			ApplySoundVolume();
+			modescreen = 1;
+		}
+		if( id == 2 ){ GameConfig.SetLanguage( GameConfig.GetLanguage() == 0 ? 1 : 0 ); }
+		if( id == 3 ){ GameConfig.SetLanguage( GameConfig.GetLanguage() == 0 ? 1 : 0 ); }
+		if( id == 4 ){ GameConfig.CycleWindowSizeMode(-1); }
+		if( id == 5 ){ GameConfig.CycleWindowSizeMode(1); }
+		if( id == 6 ){ GameConfig.CycleMaxFPS(-1); }
+		if( id == 7 ){ GameConfig.CycleMaxFPS(1); }
+		if( id == 8 ){ GameConfig.SetVSyncFlag( !GameConfig.GetVSyncFlag() ); }
+		if( id == 9 ){ GameConfig.SetShowArmFlag( !GameConfig.GetShowArmFlag() ); }
+		if( id == 10 ){ GameConfig.SetHeadBobFlag( !GameConfig.GetHeadBobFlag() ); }
+		if( id == 11 ){ GameConfig.SetHDTextureFlag( !GameConfig.GetHDTextureFlag() ); }
+		if( (id == 12)||(id == 13) ){
+			int v = (int)(GameConfig.GetVolume()*10.0f + 0.5f);
+			v += (id == 12) ? -1 : 1;
+			if( v < 0 ){ v = 0; }
+			if( v > 10 ){ v = 10; }
+			GameConfig.SetVolume(v / 10.0f);
+			if( v > 0 ){ GameConfig.SetSoundFlag(true); }
+			ApplySoundVolume();
 		}
 	}
 }
@@ -1519,6 +1654,71 @@ void mainmenu::RenderOptions()
 				d3dg->Draw2DTextureFontText(OPTIONS_P2_X + Options_p2LinkTextData[i].pos_x, OPTIONS_P2_Y + Options_p2LinkTextData[i].pos_y, Options_p2LinkTextData[i].text,
 					d3dg->GetColorCode(0.6f,0.6f,0.6f,1.0f), Options_p2LinkTextData[i].text_w, Options_p2LinkTextData[i].text_h);
 			}
+		}
+	}
+
+	if( modescreen == 4 ){
+		//MOD: 追加オプション画面
+		int color;
+		char str[64];
+		int black = d3dg->GetColorCode(0.0f,0.0f,0.0f,1.0f);
+		int white = d3dg->GetColorCode(1.0f,1.0f,1.0f,1.0f);
+		int gray = d3dg->GetColorCode(0.75f,0.75f,0.75f,1.0f);
+
+		d3dg->Draw2DBox(OPTIONS_P4_X, OPTIONS_P4_Y, OPTIONS_P4_X + OPTIONS_P4_W, OPTIONS_P4_Y + OPTIONS_P4_H, d3dg->GetColorCode(0.0f,0.0f,0.0f,0.5f));
+		d3dg->Draw2DTextureFontText(OPTIONS_P4_X + 15 +1, OPTIONS_P4_Y + 12 +1, "EXTRA OPTIONS", black, 18, 24);
+		d3dg->Draw2DTextureFontText(OPTIONS_P4_X + 15, OPTIONS_P4_Y + 12, "EXTRA OPTIONS", white, 18, 24);
+
+		const char *labels[4] = {"LANGUAGE", "RESOLUTION *", "MAX FPS", "MASTER VOLUME"};
+		for(int i=0; i<4; i++){
+			d3dg->Draw2DTextureFontText(OPTIONS_P4_X + 30 +1, OPTIONS_P4_Y + 55 + i*30 +1, labels[i], black, 12, 16);
+			d3dg->Draw2DTextureFontText(OPTIONS_P4_X + 30, OPTIONS_P4_Y + 55 + i*30, labels[i], white, 12, 16);
+
+			if( i == 0 ){
+				if( GameConfig.GetLanguage() == 1 ){ strcpy(str, "ENGLISH+KOREAN"); }
+				else{ strcpy(str, "ENGLISH+JAPANESE"); }
+			}
+			else if( i == 1 ){
+				GameConfig.GetWindowSizeModeName(GameConfig.GetWindowSizeMode(), str);
+			}
+			else if( i == 2 ){
+				int fps = GameConfig.GetMaxFPS();
+				if( fps == -1 ){ strcpy(str, "ORIGINAL (33)"); }
+				else if( fps == 0 ){ strcpy(str, "UNLIMITED"); }
+				else{ sprintf(str, "%d", fps); }
+			}
+			else{
+				if( GameConfig.GetSoundFlag() == false ){ strcpy(str, "OFF"); }
+				else{ sprintf(str, "%d%%", (int)(GameConfig.GetVolume()*100.0f + 0.5f)); }
+			}
+			int tx = OPTIONS_P4_X + 230 + 48 + (252 - (int)strlen(str)*12)/2;
+			d3dg->Draw2DTextureFontText(tx +1, OPTIONS_P4_Y + 55 + i*30 +1, str, black, 12, 16);
+			d3dg->Draw2DTextureFontText(tx, OPTIONS_P4_Y + 55 + i*30, str, white, 12, 16);
+		}
+
+		sprintf(str, "* RESTART REQUIRED   (NOW %dx%d)", GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight());
+		d3dg->Draw2DTextureFontText(OPTIONS_P4_X + 30 +1, OPTIONS_P4_Y + 280 +1, str, black, 10, 14);
+		d3dg->Draw2DTextureFontText(OPTIONS_P4_X + 30, OPTIONS_P4_Y + 280, str, gray, 10, 14);
+
+		//チェックボックス
+		Options_p4LinkTextData[8].text[1] = GameConfig.GetVSyncFlag() ? '*' : ' ';
+		Options_p4LinkTextData[9].text[1] = GameConfig.GetShowArmFlag() ? '*' : ' ';
+		Options_p4LinkTextData[10].text[1] = GameConfig.GetHeadBobFlag() ? '*' : ' ';
+		Options_p4LinkTextData[11].text[1] = GameConfig.GetHDTextureFlag() ? '*' : ' ';
+
+		for(int i=0; i<OPTIONS_P4_DATAS; i++){
+			if( ((OPTIONS_P4_X + Options_p4LinkTextData[i].pos_x) < mainmenu_mouseX)&&(mainmenu_mouseX < (OPTIONS_P4_X + Options_p4LinkTextData[i].pos_x + (signed)strlen(Options_p4LinkTextData[i].text)*Options_p4LinkTextData[i].text_w))
+				&&((OPTIONS_P4_Y + Options_p4LinkTextData[i].pos_y) < mainmenu_mouseY)&&(mainmenu_mouseY < (OPTIONS_P4_Y + Options_p4LinkTextData[i].pos_y + Options_p4LinkTextData[i].text_h))
+			){
+				color = Options_p4LinkTextData[i].text_cursorcolor;
+			}
+			else{
+				color = Options_p4LinkTextData[i].text_defaultcolor;
+			}
+			d3dg->Draw2DTextureFontText(OPTIONS_P4_X + Options_p4LinkTextData[i].pos_x +1, OPTIONS_P4_Y + Options_p4LinkTextData[i].pos_y +1, Options_p4LinkTextData[i].text,
+				black, Options_p4LinkTextData[i].text_w, Options_p4LinkTextData[i].text_h);
+			d3dg->Draw2DTextureFontText(OPTIONS_P4_X + Options_p4LinkTextData[i].pos_x, OPTIONS_P4_Y + Options_p4LinkTextData[i].pos_y, Options_p4LinkTextData[i].text,
+				color, Options_p4LinkTextData[i].text_w, Options_p4LinkTextData[i].text_h);
 		}
 	}
 
@@ -1773,6 +1973,9 @@ maingame::maingame()
 	EventStop = false;
 	for(int i=0; i<TOTAL_EVENTLINE; i++){ EventSkip[i] = false; }
 	GameSpeed = 1;
+	Pause_flag = false;
+	pause_mouseX = 0;
+	pause_mouseY = 0;
 	message_id = -1;
 	message_cnt = 0;
 	redflash_flag = false;
@@ -1784,6 +1987,13 @@ maingame::maingame()
 	time_sound = 0;
 	time_render = 0;
 	memcpy(&MainGameInfo, &GameInfoData, sizeof(GameInfo));
+	bob_phase = 0.0f;
+	bob_amp = 0.0f;
+	bob_prev_phase = 0.0f;
+	bob_prev_amp = 0.0f;
+	bob_lastx = 0.0f;
+	bob_lastz = 0.0f;
+	bob_lastvalid = false;
 
 #ifdef ENABLE_DEBUGCONSOLE
 	Show_Console = false;
@@ -1904,6 +2114,12 @@ int maingame::Create()
 	CenterLine = false;
 	Camera_Blind = true;
 	Camera_F1mode = false;
+	Camera_HOMEmode = GameConfig.GetShowArmFlag();
+	bob_phase = 0.0f;
+	bob_amp = 0.0f;
+	bob_prev_phase = 0.0f;
+	bob_prev_amp = 0.0f;
+	bob_lastvalid = false;
 	InvincibleID = -1;
 	PlayerAI = false;
 	AIstop = false;
@@ -1915,6 +2131,9 @@ int maingame::Create()
 	EventStop = false;
 	for(int i=0; i<TOTAL_EVENTLINE; i++){ EventSkip[i] = false; }
 	GameSpeed = 1;
+	Pause_flag = false;
+	pause_mouseX = 0;
+	pause_mouseY = 0;
 	message_id = -1;
 	message_cnt = 0;
 	redflash_flag = false;
@@ -2069,6 +2288,13 @@ void maingame::Input()
 	//プレイヤーのクラスを取得
 	human *myHuman = ObjMgr.GetPlayerHumanObject();
 
+	//MOD: 一時停止メニュー
+	if( Pause_flag == true ){
+		InputPause();
+		time_input = GetTimeMS() - time;
+		return;
+	}
+
 	//キー入力を取得
 	inputCtrl->GetInputState(true);
 	inputCtrl->MoveMouseCenter();
@@ -2089,6 +2315,16 @@ void maingame::Input()
 	}
 
 	if( inputCtrl->CheckKeyDown(GetEscKeycode()) ){					//ゲーム終了操作かチェック
+		//MOD: ミッション中は一時停止メニューを開く（終了演出中は従来通り終了）
+		bool console = false;
+#ifdef ENABLE_DEBUGCONSOLE
+		console = Show_Console;
+#endif
+		if( (end_framecnt == 0)&&(console == false) ){
+			OpenPauseMenu();
+			time_input = GetTimeMS() - time;
+			return;
+		}
 		GameState->PushBackSpaceKey();
 		GameSpeed = 1;
 	}
@@ -2513,6 +2749,9 @@ void maingame::InputViewCamera(int mouse_x, int mouse_y, float MouseSensitivity)
 
 void maingame::Process()
 {
+	//MOD: 一時停止中は処理しない
+	if( Pause_flag == true ){ return; }
+
 	//プレイヤーのクラスを取得
 	human *myHuman = ObjMgr.GetPlayerHumanObject();
 
@@ -2646,7 +2885,24 @@ void maingame::Process()
 		camera_z = z + sinf(camera_rx)*r;
 	}
 	else if( myHuman->GetDeadMotionFlag() == true ){	//myHuman->GetDeadFlag() == false
-		//死亡モーション中はカメラ座標を変更しない
+		//MOD: 死亡モーション中は、倒れる体に合わせて視点を動かす（オリジナルはカメラ固定）
+		float tilt = myHuman->GetBodyTiltRy();
+		if( tilt > DegreeToRadian(80) ){ tilt = DegreeToRadian(80); }
+		if( tilt < DegreeToRadian(-80) ){ tilt = DegreeToRadian(-80); }
+		float brx, bry;
+		myHuman->GetRxRy(&brx, &bry);
+		float dirx = cosf(brx*-1 - (float)M_PI/2);
+		float dirz = sinf(brx*-1 - (float)M_PI/2);
+		float eye = cosf(tilt)*VIEW_HEIGHT;
+		if( eye < 3.0f ){ eye = 3.0f; }
+
+		camera_x = x + dirx*sinf(tilt)*VIEW_HEIGHT;
+		camera_y = y + eye;
+		camera_z = z + dirz*sinf(tilt)*VIEW_HEIGHT;
+		camera_rx = view_rx + mouse_rx*-1 + (float)M_PI/2;
+		camera_ry = view_ry + mouse_ry + tilt*0.8f;
+		if( camera_ry > DegreeToRadian(85) ){ camera_ry = DegreeToRadian(85); }
+		if( camera_ry < DegreeToRadian(-85) ){ camera_ry = DegreeToRadian(-85); }
 	}
 	else if( Camera_F1mode == true ){
 		float crx, cry;
@@ -2686,6 +2942,9 @@ void maingame::Process()
 		camera_rx = crx;
 		camera_ry = cry;
 	}
+
+	//MOD: ヘッドボブ計算
+	ProcessHeadBob(myHuman);
 
 	//ダメージを受けていれば、レッドフラッシュを描画する
 	redflash_flag = myHuman->CheckHit(NULL);
@@ -2727,8 +2986,115 @@ void maingame::Process()
 	}
 }
 
+//! @brief ヘッドボブ（歩行時の視点の上下動）の計算（MOD）
+//! @param myHuman プレイヤーのクラス
+void maingame::ProcessHeadBob(human *myHuman)
+{
+	float x, y, z;
+	myHuman->GetPosData(&x, &y, &z, NULL);
+
+	float hspeed = 0.0f;
+	if( bob_lastvalid == true ){
+		float dx = x - bob_lastx;
+		float dz = z - bob_lastz;
+		hspeed = sqrtf(dx*dx + dz*dz);
+		if( hspeed > 10.0f ){ hspeed = 0.0f; }	//ワープ
+	}
+	bob_lastx = x;
+	bob_lastz = z;
+	bob_lastvalid = true;
+
+	//目標の強さ（走り ≒ 1.0、歩き ≒ 0.5、空中・停止 = 0.0）
+	float target = 0.0f;
+	if( (myHuman->GetHP() > 0)&&(myHuman->GetAirFlag() == false)&&(hspeed > 0.05f) ){
+		target = hspeed / 1.0f;
+		if( target > 1.0f ){ target = 1.0f; }
+	}
+	bob_amp += (target - bob_amp) * 0.3f;
+	if( bob_amp < 0.001f ){ bob_amp = 0.0f; }
+
+	//移動距離に応じて位相を進める（約 20 単位で 1 周期＝2歩）
+	bob_phase += hspeed * ((float)M_PI*2 / 20.0f);
+	if( bob_phase > (float)M_PI*2 ){
+		bob_phase -= (float)M_PI*2;
+		bob_prev_phase -= (float)M_PI*2;
+	}
+}
+
+//! @brief 描画補間用の状態記録（MOD）
+void maingame::SaveInterpState()
+{
+	D3Dscene::SaveInterpState();
+	bob_prev_phase = bob_phase;
+	bob_prev_amp = bob_amp;
+}
+
+//! @brief 描画直前のカメラ調整（MOD：マウス先読み・ヘッドボブ・腕の揺れ）
+//! @param alpha 描画補間係数
+void maingame::AdjustRenderCamera(float alpha)
+{
+	human *myHuman = ObjMgr.GetPlayerHumanObject();
+	if( myHuman == NULL ){ return; }
+
+	//通常の一人称視点のみ
+	if( Camera_Debugmode == true ){ return; }
+	if( Camera_F1mode == true ){ return; }
+	if( myHuman->GetDeadFlag() == true ){ return; }
+	if( myHuman->GetDeadMotionFlag() == true ){ return; }
+	if( myHuman->GetHP() <= 0 ){ return; }
+
+	float add_rx = 0.0f;
+	float add_ry = 0.0f;
+
+	//マウス先読み：まだロジックに反映されていないマウス移動を視点に反映する
+	bool mouselook = (GameConfig.GetMaxFPS() != -1)&&(PlayerAI == false)&&(end_framecnt == 0)&&(Pause_flag == false)&&(inputCtrl->GetRawMouseActive() == true);
+#ifdef ENABLE_DEBUGCONSOLE
+	if( Show_Console == true ){ mouselook = false; }
+#endif
+	if( mouselook == true ){
+		int mx, my;
+		inputCtrl->GetPendingMouseMovement(&mx, &my);
+		if( GameConfig.GetInvertMouseFlag() == true ){ my *= -1; }
+
+		ScopeParameter sparam;
+		GameParamInfo.GetScopeParam(myHuman->GetScopeMode(), &sparam);
+		float MouseSensitivity = DegreeToRadian(1) * sparam.MouseRange * GameConfig.GetMouseSensitivity();
+
+		add_rx = mx * MouseSensitivity;
+		float ry = mouse_ry - my * MouseSensitivity;
+		if( ry > DegreeToRadian(70) ){ ry = DegreeToRadian(70); }
+		if( ry < DegreeToRadian(-70) ){ ry = DegreeToRadian(-70); }
+		add_ry = ry - mouse_ry;
+
+		//角度は補間せず、現在の角度＋先読み分とする
+		camera_rx = render_camera_base[3] - add_rx;
+		camera_ry = render_camera_base[4] + add_ry;
+	}
+
+	//ヘッドボブ
+	float bob_y = 0.0f;
+	float bob_side = 0.0f;
+	if( GameConfig.GetHeadBobFlag() == true ){
+		float phase = bob_prev_phase + (bob_phase - bob_prev_phase)*alpha;
+		float amp = bob_prev_amp + (bob_amp - bob_prev_amp)*alpha;
+		amp *= GameConfig.GetHeadBobScale();
+		if( myHuman->GetScopeMode() != 0 ){ amp *= 0.15f; }	//スコープ中は弱く
+
+		bob_y = sinf(phase*2.0f) * 0.45f * amp;
+		bob_side = sinf(phase) * 0.35f * amp;
+		camera_y += bob_y;
+	}
+
+	//一人称の腕・武器（HOMEモード）
+	//　腕は視点より少し遅れて揺れる
+	myHuman->SetRenderArmOffset(add_rx, add_ry, bob_y*0.55f, bob_side);
+}
+
 void maingame::Sound()
 {
+	//MOD: 一時停止中は処理しない
+	if( Pause_flag == true ){ return; }
+
 	time = GetTimeMS();
 
 	//プレイヤーのチーム番号取得
@@ -3326,8 +3692,233 @@ void maingame::Render2D()
 		}
 	}
 
+	//MOD: 一時停止メニュー
+	if( Pause_flag == true ){
+		RenderPause();
+	}
 
 	time_render = GetTimeMS() - time;
+}
+
+//------------------------------------------------------------------
+// MOD: 一時停止メニュー（ミッション中に ESC キー）
+//------------------------------------------------------------------
+
+#define PAUSE_W 500				//!< 一時停止メニュー　幅
+#define PAUSE_H 360				//!< 一時停止メニュー　高さ
+#define PAUSE_X ((GameConfig.GetScreenWidth() - PAUSE_W)/2)	//!< 一時停止メニュー　X座標
+#define PAUSE_Y ((GameConfig.GetScreenHeight() - PAUSE_H)/2)	//!< 一時停止メニュー　Y座標
+#define PAUSE_ROWS_ARROW 5		//!< [<<][>>] で変更する項目数
+#define PAUSE_ROWS_CHECK 4		//!< チェックボックスの項目数
+#define PAUSE_ROW_Y(i) (PAUSE_Y + 52 + (i)*26)	//!< 各行のY座標
+#define PAUSE_ARROW_L (PAUSE_X + 255)			//!< [<<] のX座標
+#define PAUSE_ARROW_R (PAUSE_X + 435)			//!< [>>] のX座標
+#define PAUSE_BTN_Y (PAUSE_Y + PAUSE_H - 34)	//!< ボタンのY座標
+#define PAUSE_ID_RESUME 20		//!< RESUME のID
+#define PAUSE_ID_EXIT 21		//!< EXIT MISSION のID
+
+static const char *PauseArrowLabels[PAUSE_ROWS_ARROW] = {"MASTER VOLUME", "LANGUAGE", "MOUSE SENSITIVITY", "BRIGHTNESS", "MAX FPS"};
+static const char *PauseCheckLabels[PAUSE_ROWS_CHECK] = {"SHOW ARM & WEAPON", "HEAD BOB", "INVERT MOUSE", "ENABLE BLOOD"};
+
+//! @brief 一時停止メニューのリンク位置判定
+//! @return リンクID（該当なし：-1）
+int maingame::GetPauseLinkID(int mx, int my)
+{
+	for(int i=0; i<PAUSE_ROWS_ARROW; i++){
+		int y = PAUSE_ROW_Y(i);
+		if( (y <= my)&&(my < y+16) ){
+			if( (PAUSE_ARROW_L <= mx)&&(mx < PAUSE_ARROW_L + 4*12) ){ return i*2; }
+			if( (PAUSE_ARROW_R <= mx)&&(mx < PAUSE_ARROW_R + 4*12) ){ return i*2 + 1; }
+		}
+	}
+	for(int i=0; i<PAUSE_ROWS_CHECK; i++){
+		int y = PAUSE_ROW_Y(PAUSE_ROWS_ARROW + i);
+		int len = 4 + (int)strlen(PauseCheckLabels[i]);
+		if( (y <= my)&&(my < y+16)&&(PAUSE_X + 25 <= mx)&&(mx < PAUSE_X + 25 + len*12) ){ return 10 + i; }
+	}
+	if( (PAUSE_BTN_Y <= my)&&(my < PAUSE_BTN_Y+16) ){
+		if( (PAUSE_X + 45 <= mx)&&(mx < PAUSE_X + 45 + 10*12) ){ return PAUSE_ID_RESUME; }
+		if( (PAUSE_X + 270 <= mx)&&(mx < PAUSE_X + 270 + 16*12) ){ return PAUSE_ID_EXIT; }
+	}
+	return -1;
+}
+
+//! @brief 一時停止メニューを開く
+void maingame::OpenPauseMenu()
+{
+	Pause_flag = true;
+	GameSpeed = 1;
+
+	//マウスは画面中央から
+	UIScaleScope uiscale(d3dg);
+	pause_mouseX = GameConfig.GetScreenWidth()/2;
+	pause_mouseY = GameConfig.GetScreenHeight()/2;
+}
+
+//! @brief 一時停止メニューを閉じる
+//! @param exitmission ミッションを終了するか
+void maingame::ClosePauseMenu(bool exitmission)
+{
+	Pause_flag = false;
+
+	//設定を保存
+	GameConfig.SaveFile("config.dat");
+#ifdef ENABLE_ADDCONFIG
+	GameConfig.SaveExtFile("config-openxops.ini");
+#endif
+
+	//視点が飛ばないよう、マウスの移動量をリセット
+	inputCtrl->GetInputState(true);
+	inputCtrl->MoveMouseCenter();
+
+	if( exitmission == true ){
+		GameState->PushBackSpaceKey();
+		GameSpeed = 1;
+	}
+}
+
+//! @brief 一時停止メニューの入力処理
+void maingame::InputPause()
+{
+	UIScaleScope uiscale(d3dg);
+
+	inputCtrl->GetInputState(false);
+	inputCtrl->GetMouseMovement(&pause_mouseX, &pause_mouseY);
+	if( uiscale.GetScale() != 1.0f ){
+		pause_mouseX = (int)((float)pause_mouseX / uiscale.GetScale());
+		pause_mouseY = (int)((float)pause_mouseY / uiscale.GetScale());
+	}
+
+	//ESCキーで再開
+	if( inputCtrl->CheckKeyDown(GetEscKeycode()) ){
+		ClosePauseMenu(false);
+		return;
+	}
+
+	if( inputCtrl->CheckMouseButtonUpL() == false ){ return; }
+
+	int id = GetPauseLinkID(pause_mouseX, pause_mouseY);
+
+	if( (id == 0)||(id == 1) ){		//音量
+		int v = (int)(GameConfig.GetVolume()*10.0f + 0.5f);
+		if( GameConfig.GetSoundFlag() == false ){ v = 0; }
+		v += (id == 0) ? -1 : 1;
+		if( v < 0 ){ v = 0; }
+		if( v > 10 ){ v = 10; }
+		GameConfig.SetVolume(v / 10.0f);
+		if( v > 0 ){ GameConfig.SetSoundFlag(true); }
+		ApplySoundVolume();
+	}
+	if( (id == 2)||(id == 3) ){		//言語
+		GameConfig.SetLanguage( GameConfig.GetLanguage() == 0 ? 1 : 0 );
+		d3dg->SetlanguageMode(GameConfig.GetLanguage());
+		d3dg->ApplyLanguageFont();
+	}
+	if( (id == 4)||(id == 5) ){		//マウス感度
+		int param = GameConfig.GetMouseSensitivity() + ((id == 4) ? -1 : 1);
+		if( param < 10 ){ param = 10; }
+		if( param > 50 ){ param = 50; }
+		GameConfig.SetMouseSensitivity(param);
+	}
+	if( (id == 6)||(id == 7) ){		//明るさ
+		int param = GameConfig.GetBrightness() + ((id == 6) ? -1 : 1);
+		if( param < 0 ){ param = 0; }
+		if( param > 10 ){ param = 10; }
+		GameConfig.SetBrightness(param);
+	}
+	if( (id == 8)||(id == 9) ){		//FPS上限（オリジナルモードとの切り替えはメインメニューで）
+		if( GameConfig.GetMaxFPS() != -1 ){
+			GameConfig.CycleMaxFPS( (id == 8) ? -1 : 1 );
+			if( GameConfig.GetMaxFPS() == -1 ){ GameConfig.CycleMaxFPS( (id == 8) ? -1 : 1 ); }
+		}
+	}
+	if( id == 10 ){
+		GameConfig.SetShowArmFlag( !GameConfig.GetShowArmFlag() );
+		Camera_HOMEmode = GameConfig.GetShowArmFlag();
+	}
+	if( id == 11 ){ GameConfig.SetHeadBobFlag( !GameConfig.GetHeadBobFlag() ); }
+	if( id == 12 ){ GameConfig.SetInvertMouseFlag( !GameConfig.GetInvertMouseFlag() ); }
+	if( id == 13 ){ GameConfig.SetBloodFlag( !GameConfig.GetBloodFlag() ); }
+	if( id == PAUSE_ID_RESUME ){ ClosePauseMenu(false); }
+	if( id == PAUSE_ID_EXIT ){ ClosePauseMenu(true); }
+}
+
+//! @brief 一時停止メニューの描画処理
+void maingame::RenderPause()
+{
+	char str[64];
+	int black = d3dg->GetColorCode(0.0f,0.0f,0.0f,1.0f);
+	int white = d3dg->GetColorCode(1.0f,1.0f,1.0f,1.0f);
+	int gray = d3dg->GetColorCode(0.75f,0.75f,0.75f,1.0f);
+	int link = d3dg->GetColorCode(0.6f,0.6f,1.0f,1.0f);
+	int linkon = d3dg->GetColorCode(1.0f,0.6f,0.6f,1.0f);
+	int btn = d3dg->GetColorCode(1.0f,1.0f,1.0f,1.0f);
+	int btnon = d3dg->GetColorCode(0.0f,1.0f,1.0f,1.0f);
+	int hover = GetPauseLinkID(pause_mouseX, pause_mouseY);
+
+	d3dg->Draw2DBox(0, 0, GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), d3dg->GetColorCode(0.0f,0.0f,0.0f,0.4f));
+	d3dg->Draw2DBox(PAUSE_X, PAUSE_Y, PAUSE_X + PAUSE_W, PAUSE_Y + PAUSE_H, d3dg->GetColorCode(0.0f,0.0f,0.0f,0.6f));
+
+	d3dg->Draw2DTextureFontText(PAUSE_X + 15 +1, PAUSE_Y + 12 +1, "PAUSE / OPTIONS", black, 18, 24);
+	d3dg->Draw2DTextureFontText(PAUSE_X + 15, PAUSE_Y + 12, "PAUSE / OPTIONS", white, 18, 24);
+
+	for(int i=0; i<PAUSE_ROWS_ARROW; i++){
+		int y = PAUSE_ROW_Y(i);
+		d3dg->Draw2DTextureFontText(PAUSE_X + 25 +1, y +1, PauseArrowLabels[i], black, 12, 16);
+		d3dg->Draw2DTextureFontText(PAUSE_X + 25, y, PauseArrowLabels[i], white, 12, 16);
+
+		int fps = GameConfig.GetMaxFPS();
+		bool enable = true;
+		if( i == 0 ){
+			if( GameConfig.GetSoundFlag() == false ){ strcpy(str, "OFF"); }
+			else{ sprintf(str, "%d%%", (int)(GameConfig.GetVolume()*100.0f + 0.5f)); }
+		}
+		else if( i == 1 ){
+			if( GameConfig.GetLanguage() == 1 ){ strcpy(str, "KOREAN"); }
+			else{ strcpy(str, "JAPANESE"); }
+		}
+		else if( i == 2 ){ sprintf(str, "%d", GameConfig.GetMouseSensitivity()); }
+		else if( i == 3 ){ sprintf(str, "%d", GameConfig.GetBrightness()); }
+		else{
+			if( fps == -1 ){ strcpy(str, "ORIGINAL"); enable = false; }
+			else if( fps == 0 ){ strcpy(str, "UNLIMITED"); }
+			else{ sprintf(str, "%d", fps); }
+		}
+		int tx = PAUSE_ARROW_L + 48 + ((PAUSE_ARROW_R - PAUSE_ARROW_L - 48) - (int)strlen(str)*12)/2;
+		d3dg->Draw2DTextureFontText(tx +1, y +1, str, black, 12, 16);
+		d3dg->Draw2DTextureFontText(tx, y, str, enable ? white : gray, 12, 16);
+
+		if( enable == true ){
+			d3dg->Draw2DTextureFontText(PAUSE_ARROW_L +1, y +1, "[<<]", black, 12, 16);
+			d3dg->Draw2DTextureFontText(PAUSE_ARROW_L, y, "[<<]", (hover == i*2) ? linkon : link, 12, 16);
+			d3dg->Draw2DTextureFontText(PAUSE_ARROW_R +1, y +1, "[>>]", black, 12, 16);
+			d3dg->Draw2DTextureFontText(PAUSE_ARROW_R, y, "[>>]", (hover == i*2+1) ? linkon : link, 12, 16);
+		}
+	}
+
+	for(int i=0; i<PAUSE_ROWS_CHECK; i++){
+		bool flag;
+		if( i == 0 ){ flag = GameConfig.GetShowArmFlag(); }
+		else if( i == 1 ){ flag = GameConfig.GetHeadBobFlag(); }
+		else if( i == 2 ){ flag = GameConfig.GetInvertMouseFlag(); }
+		else{ flag = GameConfig.GetBloodFlag(); }
+		sprintf(str, "[%c] %s", flag ? '*' : ' ', PauseCheckLabels[i]);
+		int y = PAUSE_ROW_Y(PAUSE_ROWS_ARROW + i);
+		d3dg->Draw2DTextureFontText(PAUSE_X + 25 +1, y +1, str, black, 12, 16);
+		d3dg->Draw2DTextureFontText(PAUSE_X + 25, y, str, (hover == 10+i) ? linkon : link, 12, 16);
+	}
+
+	d3dg->Draw2DTextureFontText(PAUSE_X + 45 +1, PAUSE_BTN_Y +1, "< RESUME >", black, 12, 16);
+	d3dg->Draw2DTextureFontText(PAUSE_X + 45, PAUSE_BTN_Y, "< RESUME >", (hover == PAUSE_ID_RESUME) ? btnon : btn, 12, 16);
+	d3dg->Draw2DTextureFontText(PAUSE_X + 270 +1, PAUSE_BTN_Y +1, "< EXIT MISSION >", black, 12, 16);
+	d3dg->Draw2DTextureFontText(PAUSE_X + 270, PAUSE_BTN_Y, "< EXIT MISSION >", (hover == PAUSE_ID_EXIT) ? btnon : btn, 12, 16);
+
+	d3dg->Draw2DTextureFontText(PAUSE_X + 25 +1, PAUSE_BTN_Y - 30 +1, "KEYS / RESOLUTION: MAIN MENU > OPTIONS", black, 10, 14);
+	d3dg->Draw2DTextureFontText(PAUSE_X + 25, PAUSE_BTN_Y - 30, "KEYS / RESOLUTION: MAIN MENU > OPTIONS", gray, 10, 14);
+
+	//マウスカーソル
+	d3dg->Draw2DLine(pause_mouseX, 0, pause_mouseX, GameConfig.GetScreenHeight(), d3dg->GetColorCode(1.0f,0.0f,0.0f,1.0f));
+	d3dg->Draw2DLine(0, pause_mouseY, GameConfig.GetScreenWidth(), pause_mouseY, d3dg->GetColorCode(1.0f,0.0f,0.0f,1.0f));
 }
 
 //! @brief レーダーに描画する座標に変換
@@ -4835,7 +5426,7 @@ void InitScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMenu,
 }
 
 //! @brief screen派生クラスの実行
-void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMenu, briefing *Briefing, maingame *MainGame, result *Result, unsigned int framecnt)
+void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMenu, briefing *Briefing, maingame *MainGame, result *Result, unsigned int framecnt, bool dologic, bool dorender)
 {
 	if( WindowCtrl == NULL ){ return; }
 	if( Opening == NULL ){ return; }
@@ -4846,7 +5437,21 @@ void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMe
 
 	int error;
 
-	switch(GameState.GetState()){
+	//MOD: ロジック処理と描画処理の分離（フレームレート無制限用）
+	int nowstate = GameState.GetState();
+	bool isnowstate = (nowstate == STATE_NOW_OPENING)||(nowstate == STATE_NOW_MENU)||(nowstate == STATE_NOW_BRIEFING)||(nowstate == STATE_NOW_MAINGAME)||(nowstate == STATE_NOW_RESULT);
+	if( isnowstate == false ){
+		if( dologic == false ){ return; }
+		SceneInterpValid = false;
+	}
+
+	//フレームスキップはオリジナルモード（ロジックと描画が同時）のみ有効
+	bool renderframe = dorender;
+	if( (dologic == true)&&(dorender == true)&&(GameConfig.GetFrameskipFlag() == true)&&(framecnt%2 != 0) ){
+		renderframe = false;
+	}
+
+	switch(nowstate){
 		//オープニング初期化
 		case STATE_CREATE_OPENING:
 			error = Opening->Create();
@@ -4864,15 +5469,18 @@ void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMe
 
 		//オープニング実行
 		case STATE_NOW_OPENING:
-			Opening->Input();
-			Opening->Process();
-			Opening->Sound();
-			if( (GameConfig.GetFrameskipFlag() == false)||(framecnt%2 == 0) ){
+			if( dologic == true ){
+				Opening->SaveInterpState();
+				Opening->Input();
+				Opening->Process();
+				Opening->Sound();
+			}
+			if( renderframe == true ){
 				if( Opening->RenderMain() == true ){
 					int ReturnCode;
 					ReturnCode = ResetGame(WindowCtrl);
 					if( ReturnCode == 2 ){
-						WindowCtrl->ErrorInfo("Resetに失敗しました");
+						WindowCtrl->ErrorInfo("Failed to reset Direct3D device");
 						WindowCtrl->CloseWindow();
 					}
 					else if( ReturnCode == 0 ){
@@ -4906,15 +5514,18 @@ void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMe
 
 		//メニュー実行
 		case STATE_NOW_MENU:
-			MainMenu->Input();
-			MainMenu->Process();
-			MainMenu->Sound();
-			if( (GameConfig.GetFrameskipFlag() == false)||(framecnt%2 == 0) ){
+			if( dologic == true ){
+				MainMenu->SaveInterpState();
+				MainMenu->Input();
+				MainMenu->Process();
+				MainMenu->Sound();
+			}
+			if( renderframe == true ){
 				if( MainMenu->RenderMain() == true ){
 					int ReturnCode;
 					ReturnCode = ResetGame(WindowCtrl);
 					if( ReturnCode == 2 ){
-						WindowCtrl->ErrorInfo("Resetに失敗しました");
+						WindowCtrl->ErrorInfo("Failed to reset Direct3D device");
 						WindowCtrl->CloseWindow();
 					}
 					else if( ReturnCode == 0 ){
@@ -4943,14 +5554,17 @@ void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMe
 
 		//ブリーフィング実行
 		case STATE_NOW_BRIEFING:
-			Briefing->Input();
-			Briefing->Process();
-			if( (GameConfig.GetFrameskipFlag() == false)||(framecnt%2 == 0) ){
+			if( dologic == true ){
+				Briefing->SaveInterpState();
+				Briefing->Input();
+				Briefing->Process();
+			}
+			if( renderframe == true ){
 				if( Briefing->RenderMain() == true ){
 					int ReturnCode;
 					ReturnCode = ResetGame(WindowCtrl);
 					if( ReturnCode == 2 ){
-						WindowCtrl->ErrorInfo("Resetに失敗しました");
+						WindowCtrl->ErrorInfo("Failed to reset Direct3D device");
 						WindowCtrl->CloseWindow();
 					}
 					else if( ReturnCode == 0 ){
@@ -4984,17 +5598,20 @@ void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMe
 
 		//メインゲーム実行
 		case STATE_NOW_MAINGAME:
-			for(int i=0; i<MainGame->GetGameSpeed(); i++){
-				MainGame->Input();
-				MainGame->Process();
-				MainGame->Sound();
+			if( dologic == true ){
+				MainGame->SaveInterpState();
+				for(int i=0; i<MainGame->GetGameSpeed(); i++){
+					MainGame->Input();
+					MainGame->Process();
+					MainGame->Sound();
+				}
 			}
-			if( (GameConfig.GetFrameskipFlag() == false)||(framecnt%2 == 0) ){
+			if( renderframe == true ){
 				if( MainGame->RenderMain() == true ){
 					int ReturnCode;
 					ReturnCode = ResetGame(WindowCtrl);
 					if( ReturnCode == 2 ){
-						WindowCtrl->ErrorInfo("Resetに失敗しました");
+						WindowCtrl->ErrorInfo("Failed to reset Direct3D device");
 						WindowCtrl->CloseWindow();
 					}
 					else if( ReturnCode == 0 ){
@@ -5019,14 +5636,17 @@ void ProcessScreen(WindowControl *WindowCtrl, opening *Opening, mainmenu *MainMe
 
 		//リザルト実行
 		case STATE_NOW_RESULT:
-			Result->Input();
-			Result->Process();
-			if( (GameConfig.GetFrameskipFlag() == false)||(framecnt%2 == 0) ){
+			if( dologic == true ){
+				Result->SaveInterpState();
+				Result->Input();
+				Result->Process();
+			}
+			if( renderframe == true ){
 				if( Result->RenderMain() == true ){
 					int ReturnCode;
 					ReturnCode = ResetGame(WindowCtrl);
 					if( ReturnCode == 2 ){
-						WindowCtrl->ErrorInfo("Resetに失敗しました");
+						WindowCtrl->ErrorInfo("Failed to reset Direct3D device");
 						WindowCtrl->CloseWindow();
 					}
 					else if( ReturnCode == 0 ){
@@ -5072,7 +5692,7 @@ int ChangeWindowMode(WindowControl *WindowCtrl, D3DGraphics *d3dg, InputControl 
 	if( ResetGame(WindowCtrl) != 0 ){
 		if( fullscreen == false ){
 			//フルスクリーン⇒ウィンドウが失敗したら、エラーとして終了。
-			WindowCtrl->ErrorInfo("Resetに失敗しました");
+			WindowCtrl->ErrorInfo("Failed to reset Direct3D device");
 			WindowCtrl->CloseWindow();
 			ErrorFlag = true;
 			returncode = 2;
@@ -5086,7 +5706,7 @@ int ChangeWindowMode(WindowControl *WindowCtrl, D3DGraphics *d3dg, InputControl 
 			d3dg->SetFullScreenFlag(fullscreen);
 			if( ResetGame(WindowCtrl) != 0 ){
 				//戻しても失敗するなら、エラーとして終了。
-				WindowCtrl->ErrorInfo("Resetに失敗しました");
+				WindowCtrl->ErrorInfo("Failed to reset Direct3D device");
 				WindowCtrl->CloseWindow();
 				ErrorFlag = true;
 				returncode = 2;
