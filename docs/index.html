@@ -23,7 +23,7 @@ html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);
 a{color:inherit}
 /* ---------- hero ---------- */
 .hero{position:relative;height:100svh;min-height:560px;overflow:hidden;user-select:none;touch-action:pan-y}
-.hero{background:#000 url(media/compare.jpg?v=3) center/cover}
+.hero{background:#000 url(media/compare.jpg?v=4) center/cover}
 .hero canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #vid{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 .hero::after{content:"";position:absolute;inset:0;pointer-events:none;
@@ -99,7 +99,7 @@ footer{border-top:1px solid var(--line);padding:26px 24px;text-align:center;colo
 <body>
 <header class="hero" id="hero">
   <!-- one clip, both versions stacked (top: original, bottom: remastered) so they can never drift apart -->
-  <video id="vid" src="media/compare.mp4?v=3" muted loop playsinline autoplay preload="auto"></video>
+  <video id="vid" src="media/compare.mp4?v=4" muted loop playsinline autoplay preload="auto"></video>
   <canvas id="cv" aria-hidden="true"></canvas>
 
   <nav class="nav">
