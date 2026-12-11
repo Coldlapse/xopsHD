@@ -6,7 +6,7 @@
 
 > **이 프로젝트는 [OpenXOPS](https://openxops.net/) 1.080의 포크(fork)입니다.**
 > OpenXOPS는 OpenXOPS Project / [-_-;](mikan)가 만든 X operations의 오픈소스 재구현이며, BSD 3-Clause 라이선스로 배포됩니다.
-> xops : Remastered는 OpenXOPS Project나 X operations 원작자와 관계가 없으며, 그들의 승인을 받은 프로젝트도 아닙니다.
+> xops : Remastered는 OpenXOPS Project나 X operations 원작자인 team MITEI와 관계가 없으며, 그들의 승인을 받은 프로젝트도 아닙니다.
 
 ## 달라진 점
 
@@ -97,4 +97,4 @@ TC=/path/to/llvm-mingw/bin ./build.sh
 - 소스 코드는 **BSD 3-Clause 라이선스**를 따릅니다. [LICENSE](LICENSE)를 참고하세요.
 - 원본 코드: Copyright (c) 2014-2023, OpenXOPS Project / [-_-;](mikan).
 - 수정 사항: Copyright (c) 2026, xops : Remastered contributors. 같은 라이선스를 따릅니다.
-- X operations 게임 데이터(모델, 텍스처, 사운드, 맵)의 권리는 각 원작자에게 있습니다. 이 저장소에는 들어 있지 않으며, 이 라이선스의 적용 대상도 아닙니다.
+- X operations 게임 데이터(모델, 텍스처, 사운드, 맵)의 저작권은 team MITEI에 있습니다(Copyright (c) 2003-2011 team MITEI. All rights reserved.). 이 저장소에는 들어 있지 않으며, 이 라이선스의 적용 대상도 아닙니다.

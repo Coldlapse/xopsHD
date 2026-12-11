@@ -6,7 +6,7 @@
 
 > **本プロジェクトは [OpenXOPS](https://openxops.net/) 1.080 のフォークです。**
 > OpenXOPS は OpenXOPS Project / [-_-;](mikan) による X operations のオープンソース再実装で、BSD 3-Clause ライセンス（修正BSDライセンス）で公開されています。
-> xops : Remastered は OpenXOPS Project および X operations の作者とは無関係であり、公認を受けたものでもありません。
+> xops : Remastered は OpenXOPS Project および X operations の作者である team MITEI とは無関係であり、公認を受けたものでもありません。
 
 ## 主な変更点
 
@@ -97,4 +97,4 @@ TC=/path/to/llvm-mingw/bin ./build.sh
 - ソースコードは **BSD 3-Clause ライセンス** に従います。[LICENSE](LICENSE) を参照してください。
 - オリジナルのコード：Copyright (c) 2014-2023, OpenXOPS Project / [-_-;](mikan)。
 - 変更部分：Copyright (c) 2026, xops : Remastered contributors。同じライセンスに従います。
-- X operations のゲームデータ（モデル、テクスチャ、サウンド、マップ）の権利は、それぞれの作者に帰属します。本リポジトリには含まれておらず、このライセンスの対象でもありません。
+- X operations のゲームデータ（モデル、テクスチャ、サウンド、マップ）の著作権は team MITEI に帰属します（Copyright (c) 2003-2011 team MITEI. All rights reserved.）。本リポジトリには含まれておらず、このライセンスの対象でもありません。

@@ -6,7 +6,7 @@ A remaster of the classic freeware FPS **X operations**, for modern PCs. It runs
 
 > **This project is a fork of [OpenXOPS](https://openxops.net/) 1.080.**
 > OpenXOPS is an open-source re-implementation of X operations by the OpenXOPS Project / [-_-;](mikan), released under the BSD 3-Clause License.
-> xops : Remastered is not affiliated with or endorsed by the OpenXOPS Project or the authors of X operations.
+> xops : Remastered is not affiliated with or endorsed by the OpenXOPS Project or team MITEI, the authors of X operations.
 
 ## What changed
 
@@ -99,4 +99,4 @@ The repository history starts from the unmodified OpenXOPS 1.080 source, convert
 - The source code is under the **BSD 3-Clause License**; see [LICENSE](LICENSE).
 - Original code: Copyright (c) 2014-2023, OpenXOPS Project / [-_-;](mikan).
 - Modifications: Copyright (c) 2026, xops : Remastered contributors, under the same license.
-- X operations game data (models, textures, sounds and maps) belongs to its respective authors. It is not included and is not covered by this license.
+- X operations game data (models, textures, sounds and maps) is Copyright (c) 2003-2011 team MITEI. All rights reserved. It is not included and is not covered by this license.
