@@ -1,0 +1,5 @@
+obj/
+*.exe
+*.o
+/data/
+/hdtex/
