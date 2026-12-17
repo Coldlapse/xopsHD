@@ -491,6 +491,31 @@ int PointDataInterface::LoadFiledata(const char *fname)
 	return 0;
 }
 
+//! @brief MOD: Replace the point data with points built in code (multiplayer)
+//! @param count number of points
+void PointDataInterface::ClearPointData(int count)
+{
+	if( count < 0 ){ count = 0; }
+	if( count > MAX_POINTS ){ count = MAX_POINTS; }
+	datas = count;
+	for(int i=0; i<datas; i++){
+		data[i].id = i;
+		data[i].x = 0.0f; data[i].y = 0.0f; data[i].z = 0.0f; data[i].r = 0.0f;
+		data[i].p1 = 0; data[i].p2 = 0; data[i].p3 = 0; data[i].p4 = 0;
+	}
+	for(int i=0; i<MAX_POINTMESSAGES; i++){
+		text[i][0] = '\0';
+	}
+}
+
+//! @brief MOD: Set one point (multiplayer)
+void PointDataInterface::SetPointData(int id, float x, float y, float z, float r, signed short int p1, signed short int p2, signed short int p3, signed short int p4)
+{
+	if( (id < 0)||(datas <= id) ){ return; }
+	data[id].x = x; data[id].y = y; data[id].z = z; data[id].r = r;
+	data[id].p1 = p1; data[id].p2 = p2; data[id].p3 = p3; data[id].p4 = p4;
+}
+
 //! @brief メッセージデータファイルを読みこむ
 //! @param fname ファイル名
 //! @return 成功：0　失敗：1

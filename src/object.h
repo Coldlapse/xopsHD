@@ -135,6 +135,44 @@ public:
 	virtual void IP_Restore();
 };
 
+//! @brief MOD: Network snapshot of one soldier (multiplayer)
+#pragma pack(push, 1)
+struct NetHumanState
+{
+	unsigned char enable;		//!< object in use
+	unsigned char flags;		//!< bit0 move_y_flag, bit1 move_y_landing, bit2 HitFlag, bit3 weaponshotframe, bit4 Invincible
+	short hp;
+	unsigned char deadstate;
+	unsigned char selectweapon;
+	unsigned char selectweaponcnt;
+	unsigned char changeweaponidcnt;
+	unsigned char weaponshotcnt;
+	unsigned char weaponreloadcnt;
+	unsigned char weaponburstmodecnt;
+	unsigned char scopemode;
+	unsigned char MoveFlag;
+	unsigned char MoveFlag_lt;
+	unsigned char move_y_upper;
+	signed char StateGunsightErrorRange;
+	signed char ReactionGunsightErrorRange;
+	short underblock_id;
+	signed char underblock_face;
+	float pos_x, pos_y, pos_z;
+	float rotation_x;
+	float armrotation_y;
+	float rotation_y;
+	float move_x, move_y, move_z;
+	float add_ry;
+	float move_rx;
+	float totalmove;
+	float Hit_rx;
+	signed char weapon_id[TOTAL_HAVEWEAPON];		//!< -1: none
+	short weapon_lnbs[TOTAL_HAVEWEAPON];
+	short weapon_nbs[TOTAL_HAVEWEAPON];
+};
+#pragma pack(pop)
+
+
 //! @brief 人管理クラス
 class human : public object
 {
@@ -260,6 +298,10 @@ public:
 	void SetRenderArmOffset(float add_rx, float add_ry, float add_y, float add_side);
 	bool GetAirFlag();
 	float GetBodyTiltRy();
+	void NetGetState(NetHumanState *out);
+	void NetSetState(const NetHumanState *in, class weapon *in_weapon[]);
+	void NetSetHPDirect(int in_hp);
+	void NetSetPointDataID(int dataid);
 };
 
 //! @brief 武器管理クラス

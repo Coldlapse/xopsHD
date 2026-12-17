@@ -31,6 +31,8 @@
 
 #include "window.h"
 
+extern bool NetSessionActive;	//MOD: netplay.cpp
+
 //! @brief コンストラクタ
 WindowControl::WindowControl()
 {
@@ -201,7 +203,7 @@ int WindowControl::CheckMainLoop()
 		}
 		return 0;
 	}
-	else if( GetActiveWindow() == hWnd ){
+	else if( (GetActiveWindow() == hWnd)||(NetSessionActive == true) ){	//MOD: multiplayer keeps running in the background
 		//ゲームのフレーム処理
 		return 1;
 	}

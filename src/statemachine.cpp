@@ -38,6 +38,7 @@ StateMachine::StateMachine()
 	NowState = STATE_CREATE_OPENING;
 	back = false;
 	f12 = false;
+	skipbriefing = false;
 }
 
 //! @brief ディストラクタ
@@ -94,6 +95,9 @@ void StateMachine::NextState()
 				if( f12 == true ){
 					NowState = STATE_CREATE_MENU;
 				}
+				else if( (back == false)&&(skipbriefing == true) ){
+					NowState = STATE_CREATE_MAINGAME;
+				}
 				else if( back == false ){
 					NowState = STATE_CREATE_BRIEFING;
 				}
@@ -133,6 +137,7 @@ void StateMachine::NextState()
 				}
 				else{
 					NowState = STATE_CREATE_MENU;
+					skipbriefing = false;
 				}
 				break;
 			case STATE_CREATE_RESULT:
@@ -291,6 +296,12 @@ void StateMachine::PushF12Key()
 	back = false;
 	f12 = true;
 	NextState();
+}
+
+//! @brief MOD: skip the briefing after the menu (multiplayer)
+void StateMachine::SetSkipBriefing(bool flag)
+{
+	skipbriefing = flag;
 }
 
 //! @brief 現在の状態を返す

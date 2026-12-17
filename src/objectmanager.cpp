@@ -50,6 +50,11 @@ ObjectManager::ObjectManager()
 	BulletObj_HumanIndex = new BulletObjectHumanIndex[MAX_BULLET];
 	AddCollisionFlag = false;
 	FriendlyFire = new bool[MAX_HUMAN];
+	NetMode = 0;
+	for(int i=0; i<MAX_HUMAN; i++){ NetPlayerFlag[i] = false; }
+	for(int i=0; i<MAX_WEAPON; i++){ WeaponDropAge[i] = 0; }
+	NetShotCount = 0;
+	NetKillCount = 0;
 	Player_HumanID = 0;
 	Human_FrameTextureRefresh = new bool[MAX_HUMAN];
 
@@ -932,6 +937,9 @@ void ObjectManager::HitBulletHuman(int HitHuman_id, int Hit_id, float x, float y
 	if( Hit_id == 0 ){ HumanIndex[HitHuman_id].HitBulletHead(attacks); }
 	if( Hit_id == 1 ){ HumanIndex[HitHuman_id].HitBulletUp(attacks); }
 	if( Hit_id == 2 ){ HumanIndex[HitHuman_id].HitBulletLeg(attacks); }
+
+	//MOD: マルチプレイのクライアントでは、HPはサーバーの値だけを使う
+	if( NetMode == 2 ){ HumanIndex[HitHuman_id].NetSetHPDirect(hp_old); }
 	HumanIndex[HitHuman_id].AddPosOrder(brx, 0.0f, 1.0f);
 
 #ifdef ENABLE_BUG_TEAMID
@@ -987,7 +995,10 @@ void ObjectManager::HitBulletHuman(int HitHuman_id, int Hit_id, float x, float y
 		int player_teamid;
 		HumanIndex[Player_HumanID].GetParamData(NULL, NULL, NULL, &player_teamid);
 
-		ObjectLog->DiedHuman(Shothuman_id, HitHuman_id, Shothuman_TeamID, HitHuman_TeamID, player_teamid);
+		if( NetMode == 0 ){
+			ObjectLog->DiedHuman(Shothuman_id, HitHuman_id, Shothuman_TeamID, HitHuman_TeamID, player_teamid);
+		}
+		NetRecordKill(Shothuman_id, HitHuman_id, (Hit_id == 0));
 	}
 }
 
@@ -1105,6 +1116,9 @@ bool ObjectManager::GrenadeExplosion(grenade *in_grenade)
 			//ダメージを反映
 			HumanIndex[i].HitGrenadeExplosion(total_damage);
 
+			//MOD: マルチプレイのクライアントでは、HPはサーバーの値だけを使う
+			if( NetMode == 2 ){ HumanIndex[i].NetSetHPDirect(hp_old); }
+
 			HumanIndex[i].GetParamData(NULL, NULL, NULL, &HitHuman_TeamID);
 
 			float y2;
@@ -1161,7 +1175,10 @@ bool ObjectManager::GrenadeExplosion(grenade *in_grenade)
 				int player_teamid;
 				HumanIndex[Player_HumanID].GetParamData(NULL, NULL, NULL, &player_teamid);
 
-				ObjectLog->DiedHuman(humanid, i, teamid, HitHuman_TeamID, player_teamid);
+				if( NetMode == 0 ){
+					ObjectLog->DiedHuman(humanid, i, teamid, HitHuman_TeamID, player_teamid);
+				}
+				NetRecordKill(humanid, i, false);
 			}
 
 			returnflag = true;
@@ -1967,35 +1984,90 @@ int ObjectManager::ShotWeapon(int human_id)
 	ErrorRange = GunsightErrorRange;
 	if( ErrorRange < ParamData.ErrorRangeMIN ){ ErrorRange = ParamData.ErrorRangeMIN; }
 
-	//発射角度（誤差ゼロのベース）を決定
-	float rx, ry;
-	rx = rotation_x*-1 + (float)M_PI/2;
-	ry = armrotation_y;
+	//MOD: 誤差とペレットの乱数を先に決めて、弾の生成は SpawnShot() で行う（マルチプレイで再現するため）
+	NetShot shot;
+	memset(&shot, 0, sizeof(NetShot));
+	shot.human = (unsigned char)human_id;
+	shot.weapon = (unsigned char)weapon_paramid;
 
 	//誤差を決定
 	if( ErrorRange != 0 ){
-		int ErrorRange_x, ErrorRange_y;
-
-		ErrorRange_x = GetRand(ErrorRange*2+1) - ErrorRange;
-		ErrorRange_y = GetRand(ErrorRange*2+1) - ErrorRange;
-
-		//発射誤差分　角度に加算
-		rx += ErrorRange_x * DegreeToRadian(0.15f);
-		ry += ErrorRange_y * DegreeToRadian(0.15f);
+		shot.ex = (signed char)(GetRand(ErrorRange*2+1) - ErrorRange);
+		shot.ey = (signed char)(GetRand(ErrorRange*2+1) - ErrorRange);
 	}
+
+	//ショットガンなどの拡散
+	if( (grenadeflag == false)&&(ParamData.pellet > 1) ){
+		int pellets = ParamData.pellet;
+		if( pellets > NET_MAX_PELLETS ){ pellets = NET_MAX_PELLETS; }
+		shot.pellets = (unsigned char)pellets;
+		for(int i=0; i<pellets; i++){
+			shot.pa[i] = (unsigned char)GetRand(36);
+			shot.pl[i] = (unsigned char)GetRand(5);
+		}
+	}
+	else{
+		shot.pellets = 1;
+	}
+
+	//マルチプレイのサーバーならば、クライアントへ送るため記録
+	if( (NetMode == 1)&&(NetShotCount < NET_MAX_SHOTS) ){
+		NetShots[NetShotCount] = shot;
+		NetShotCount += 1;
+	}
+
+	if( SpawnShot(&shot, playerflag) == false ){ return 0; }
+
+	if( grenadeflag == true ){
+		return 2;
+	}
+	return 1;
+}
+
+//! @brief MOD: 弾・手榴弾を生成し、銃声とエフェクトを設定
+//! @param shot 発射の情報（誤差・ペレットの乱数を含む）
+//! @param playerflag プレイヤー自身の発砲か
+//! @return 成功：true　失敗：false
+bool ObjectManager::SpawnShot(const NetShot *shot, bool playerflag)
+{
+	int human_id = shot->human;
+	if( (human_id < 0)||(MAX_HUMAN <= human_id) ){ return false; }
+
+	human *MyHuman = &(HumanIndex[human_id]);
+	int weapon_paramid = shot->weapon;
+	WeaponParameter ParamData;
+	if( GameParamInfo->GetWeapon(weapon_paramid, &ParamData) != 0 ){ return false; }
+
+	float pos_x, pos_y, pos_z;
+	int teamid;
+	float rotation_x, armrotation_y;
+	MyHuman->GetPosData(&pos_x, &pos_y, &pos_z, NULL);
+	MyHuman->GetParamData(NULL, NULL, NULL, &teamid);
+	MyHuman->GetRxRy(&rotation_x, &armrotation_y);
+
+	bool grenadeflag = (weapon_paramid == ID_WEAPON_GRENADE);
+
+	//発射角度（誤差ゼロのベース）を決定し、誤差を加算
+	float rx, ry;
+	rx = rotation_x*-1 + (float)M_PI/2;
+	ry = armrotation_y;
+	rx += shot->ex * DegreeToRadian(0.15f);
+	ry += shot->ey * DegreeToRadian(0.15f);
 
 	//手榴弾でなければ
 	if( grenadeflag == false ){
 		class bullet* newbullet;
+		int pellet = ParamData.pellet;
+		if( pellet > NET_MAX_PELLETS ){ pellet = NET_MAX_PELLETS; }
 
 		//ショットガンなど発射する弾（ペレット）の数分繰り返す
-		for(int i=0; i<ParamData.pellet; i++){
+		for(int i=0; i<pellet; i++){
 			int attacks;
 			float ontargetcnt;
 			float rx2, ry2;
 
 			//ショットガンなど発射する弾（ペレット）が複数あれば
-			if( ParamData.pellet > 1 ){
+			if( pellet > 1 ){
 				//1個の弾あたりの攻撃力と命中時のカウント数を算出
 				//　　全弾合わせて、2倍になるようにする。
 				attacks = (int)( (float)ParamData.attacks / ((float)ParamData.pellet/2) );
@@ -2003,8 +2075,8 @@ int ObjectManager::ShotWeapon(int human_id)
 
 				//さらに誤差を増やして拡散させる
 				int len;
-				float a = DegreeToRadian(10) * GetRand(36);
-				len = GetRand(5)*2+5;
+				float a = DegreeToRadian(10) * shot->pa[i];
+				len = shot->pl[i]*2+5;
 				rx2 = rx + cosf(a)*len * DegreeToRadian(0.15f);
 				ry2 = ry + sinf(a)*len * DegreeToRadian(0.15f);
 			}
@@ -2020,7 +2092,7 @@ int ObjectManager::ShotWeapon(int human_id)
 
 			//発射する未使用のオブジェクトを取得
 			newbullet = GetNewBulletObject();
-			if( newbullet == NULL ){ return 0; }
+			if( newbullet == NULL ){ return false; }
 
 			//銃弾を発射
 			newbullet->SetPosData(pos_x, pos_y + WEAPONSHOT_HEIGHT, pos_z, rx2, ry2);
@@ -2040,7 +2112,7 @@ int ObjectManager::ShotWeapon(int human_id)
 
 		//発射する未使用のオブジェクトを取得
 		newgrenade = GetNewGrenadeObject();
-		if( newgrenade == NULL ){ return 0; }
+		if( newgrenade == NULL ){ return false; }
 
 		//手榴弾発射
 		newgrenade->SetPosData(pos_x, pos_y + WEAPONSHOT_HEIGHT, pos_z, rx, ry);
@@ -2053,10 +2125,7 @@ int ObjectManager::ShotWeapon(int human_id)
 		GameSound->ShotWeapon(pos_x, pos_y + WEAPONSHOT_HEIGHT, pos_z, weapon_paramid, teamid, playerflag);
 	}
 
-	if( grenadeflag == true ){
-		return 2;
-	}
-	return 1;
+	return true;
 }
 
 //! @brief マズルフラッシュを設定
@@ -2254,6 +2323,9 @@ int ObjectManager::ChangeWeaponID(int human_id)
 //! @return 成功：true　失敗：false
 bool ObjectManager::DumpWeapon(int human_id)
 {
+	//MOD: マルチプレイでは武器を捨てられない
+	if( NetMode != 0 ){ return false; }
+
 	//値の範囲をチェック
 	if( (human_id < 0)||(MAX_HUMAN <= human_id) ){ return false; }
 
@@ -2728,7 +2800,11 @@ int ObjectManager::Process(int cmdF5id, bool demomode, bool screen)
 		int JumpLandingMode;
 
 		//プレイヤーかどうか判定
-		if( Player_HumanID == i ){
+		//MOD: マルチプレイでは、人が操作する全ての兵士をプレイヤー扱いにする（サーバーとクライアントで同じ判定にする）
+		if( NetMode != 0 ){
+			player = NetPlayerFlag[i];
+		}
+		else if( Player_HumanID == i ){
 			player = true;
 		}
 		else{
@@ -2753,7 +2829,10 @@ int ObjectManager::Process(int cmdF5id, bool demomode, bool screen)
 			HumanIndex[Player_HumanID].GetParamData(NULL, NULL, NULL, &player_teamid);
 
 			//ログ関係の処理
-			ObjectLog->DiedHuman(-1, i, -1, teamid, player_teamid);
+			if( NetMode == 0 ){
+				ObjectLog->DiedHuman(-1, i, -1, teamid, player_teamid);
+			}
+			NetRecordKill(-1, i, false);
 		}
 
 		HumanIndex[i].SetDarkModelFlag(screen);
@@ -2913,8 +2992,25 @@ int ObjectManager::Process(int cmdF5id, bool demomode, bool screen)
 	}
 
 
+	//MOD: マルチプレイでは落ちた武器を拾えない。一定時間で消す
+	if( NetMode != 0 ){
+		for(int i=0; i<MAX_WEAPON; i++){
+			if( (WeaponIndex[i].GetEnableFlag() == true)&&(WeaponIndex[i].GetUsingFlag() == false) ){
+				WeaponDropAge[i] += 1;
+				if( WeaponDropAge[i] > (int)(15.0f*GAMEFPS) ){
+					WeaponIndex[i].SetEnableFlag(false);
+					WeaponDropAge[i] = 0;
+				}
+			}
+			else{
+				WeaponDropAge[i] = 0;
+			}
+		}
+	}
+
 	//武器を拾う処理
 	for(int i=0; i<MAX_HUMAN; i++){
+		if( NetMode != 0 ){ break; }
 		if( HumanIndex[i].GetEnableFlag() == true ){
 			//武器を拾うだけで毎フレーム総当たりで処理する意味はないので、各武器2フレームに1回処理にケチってます　（＾＾；
 			//フレーム数が偶数目の時は、データ番号が偶数の武器。奇数の時は、奇数の武器を処理。
@@ -3417,4 +3513,176 @@ void ObjectManagerLog::Render(int x, int y)
 		y += 20;
 	}
 #endif
+}
+//! @brief MOD: マルチプレイのモードを設定
+//! @param mode 0：なし　1：サーバー　2：クライアント
+void ObjectManager::SetNetMode(int mode)
+{
+	NetMode = mode;
+	NetShotCount = 0;
+	NetKillCount = 0;
+	for(int i=0; i<MAX_HUMAN; i++){ NetPlayerFlag[i] = false; }
+	for(int i=0; i<MAX_WEAPON; i++){ WeaponDropAge[i] = 0; }
+}
+
+//! @brief MOD: マルチプレイのモードを取得
+int ObjectManager::GetNetMode()
+{
+	return NetMode;
+}
+
+//! @brief MOD: 人が操作する兵士か設定
+void ObjectManager::SetNetPlayerFlag(int id, bool flag)
+{
+	if( (id < 0)||(MAX_HUMAN <= id) ){ return; }
+	NetPlayerFlag[id] = flag;
+}
+
+//! @brief MOD: 死亡を記録（サーバー）
+void ObjectManager::NetRecordKill(int killer, int victim, bool headshot)
+{
+	if( NetMode != 1 ){ return; }
+	if( NetKillCount >= 32 ){ return; }
+	NetKills[NetKillCount][0] = killer;
+	NetKills[NetKillCount][1] = victim;
+	NetKills[NetKillCount][2] = headshot ? 1 : 0;
+	NetKillCount += 1;
+}
+
+//! @brief MOD: 記録した発砲を取り出す（サーバー）
+//! @return 取り出した数
+int ObjectManager::NetTakeShots(NetShot *out, int max)
+{
+	int n = NetShotCount;
+	if( n > max ){ n = max; }
+	for(int i=0; i<n; i++){ out[i] = NetShots[i]; }
+	NetShotCount = 0;
+	return n;
+}
+
+//! @brief MOD: 記録した死亡を取り出す（サーバー）
+//! @return 取り出した数
+int ObjectManager::NetTakeKills(int killer[], int victim[], int headshot[], int max)
+{
+	int n = NetKillCount;
+	if( n > max ){ n = max; }
+	for(int i=0; i<n; i++){
+		killer[i] = NetKills[i][0];
+		victim[i] = NetKills[i][1];
+		headshot[i] = NetKills[i][2];
+	}
+	NetKillCount = 0;
+	return n;
+}
+
+//! @brief MOD: サーバーの発砲を再現（クライアント）
+void ObjectManager::NetReplayShot(const NetShot *shot)
+{
+	if( shot->human >= MAX_HUMAN ){ return; }
+	bool playerflag = (shot->human == Player_HumanID);
+	SpawnShot(shot, playerflag);
+}
+
+//! @brief MOD: 兵士の状態を取得（サーバー）
+void ObjectManager::NetGetHumanState(int id, NetHumanState *out)
+{
+	if( (id < 0)||(MAX_HUMAN <= id) ){ return; }
+	HumanIndex[id].NetGetState(out);
+}
+
+//! @brief MOD: 兵士の状態を適用（クライアント）
+//! @details 武器の種類が変わった場合は、武器オブジェクトを用意し直す。
+void ObjectManager::NetApplyHumanState(int id, const NetHumanState *in)
+{
+	if( (id < 0)||(MAX_HUMAN <= id) ){ return; }
+
+	class weapon *nowweapon[TOTAL_HAVEWEAPON];
+	class weapon *newweapon[TOTAL_HAVEWEAPON];
+	int nowselect;
+	HumanIndex[id].GetWeapon(&nowselect, nowweapon, NULL, NULL);
+
+	for(int i=0; i<TOTAL_HAVEWEAPON; i++){
+		newweapon[i] = NULL;
+		int nowid = -1;
+		if( nowweapon[i] != NULL ){ nowweapon[i]->GetParamData(&nowid, NULL, NULL); }
+
+		if( in->weapon_id[i] < 0 ){
+			//持っていないはずの武器は消す
+			if( nowweapon[i] != NULL ){ nowweapon[i]->SetEnableFlag(false); }
+		}
+		else if( (nowweapon[i] != NULL)&&(nowid == in->weapon_id[i]) ){
+			newweapon[i] = nowweapon[i];
+		}
+		else{
+			if( nowweapon[i] != NULL ){ nowweapon[i]->SetEnableFlag(false); }
+			int wid = AddVisualWeaponIndex(in->weapon_id[i], false);
+			if( wid != -1 ){
+				WeaponIndex[wid].Pickup();
+				newweapon[i] = &WeaponIndex[wid];
+			}
+		}
+	}
+
+	HumanIndex[id].NetSetState(in, newweapon);
+}
+
+//! @brief MOD: 兵士を出現させる（マルチプレイ）
+//! @details データ番号を変えずに、HP・武器・位置を初期化する。
+bool ObjectManager::NetRespawnHuman(int id, float px, float py, float pz, float rx, int hp, const int WeaponID[])
+{
+	if( (id < 0)||(MAX_HUMAN <= id) ){ return false; }
+	if( HumanIndex[id].GetEnableFlag() == false ){ return false; }
+
+	//持っている武器は消す
+	class weapon *nowweapon[TOTAL_HAVEWEAPON];
+	int nowselect;
+	HumanIndex[id].GetWeapon(&nowselect, nowweapon, NULL, NULL);
+	for(int i=0; i<TOTAL_HAVEWEAPON; i++){
+		if( nowweapon[i] != NULL ){ nowweapon[i]->SetEnableFlag(false); }
+	}
+
+	int id_param, dataid, team;
+	signed short int p4;
+	HumanIndex[id].GetParamData(&id_param, &dataid, &p4, &team);
+	HumanIndex[id].SetPosData(px, py, pz, rx);
+	HumanIndex[id].SetParamData(id_param, dataid, p4, team, true);
+	HumanIndex[id].NetSetHPDirect(hp);
+
+	class weapon *Weapon[TOTAL_HAVEWEAPON];
+	int lnbslist[TOTAL_HAVEWEAPON];
+	int nbslist[TOTAL_HAVEWEAPON];
+	for(int i=0; i<TOTAL_HAVEWEAPON; i++){
+		Weapon[i] = NULL;
+		lnbslist[i] = 0;
+		nbslist[i] = 0;
+		int wid = AddVisualWeaponIndex(WeaponID[i], true);
+		if( wid != -1 ){ Weapon[i] = &WeaponIndex[wid]; }
+	}
+	HumanIndex[id].SetWeapon(Weapon, lnbslist, nbslist);
+
+	Human_ShotFlag[id] = false;
+	Human_YakkyouCnt[id] = -1;
+	return true;
+}
+
+//! @brief MOD: 死亡をログに表示（クライアント）
+void ObjectManager::NetLogKill(int killer, int victim)
+{
+	if( (victim < 0)||(MAX_HUMAN <= victim) ){ return; }
+	int killer_team = -1, victim_team, player_team;
+	if( (0 <= killer)&&(killer < MAX_HUMAN) ){
+		HumanIndex[killer].GetParamData(NULL, NULL, NULL, &killer_team);
+	}
+	else{
+		killer = -1;
+	}
+	HumanIndex[victim].GetParamData(NULL, NULL, NULL, &victim_team);
+	HumanIndex[Player_HumanID].GetParamData(NULL, NULL, NULL, &player_team);
+	ObjectLog->DiedHuman(killer, victim, killer_team, victim_team, player_team);
+}
+
+//! @brief MOD: 情報をログに表示
+void ObjectManager::NetLogInfo(const char *str)
+{
+	ObjectLog->InfoLog(str);
 }

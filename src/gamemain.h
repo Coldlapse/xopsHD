@@ -284,6 +284,9 @@ class maingame : public D3Dscene
 	float bob_lastz;				//!< MOD: 前回のプレイヤー座標Z
 	bool bob_lastvalid;				//!< MOD: 前回のプレイヤー座標が有効か
 	bool Pause_flag;				//!< MOD: 一時停止メニュー表示中
+	int NetMode;					//!< MOD: multiplayer (0: off  1: server  2: client)
+	bool NetShowScores;				//!< MOD: TAB scoreboard
+	void InputNet(human *myHuman, int mouse_x, int mouse_y, float MouseSensitivity);
 	int pause_mouseX;				//!< MOD: 一時停止メニューのマウスX座標
 	int pause_mouseY;				//!< MOD: 一時停止メニューのマウスY座標
 	void OpenPauseMenu();

@@ -138,7 +138,17 @@ int InitGame(WindowControl *WindowCtrl, int mode, char *MIFpath)
 	//オブジェクトマネージャー初期化
 	ObjMgr.SetClass(&GameParamInfo, &d3dg, &Resource, &BlockData, &PointData, &CollD, &GameSound, &MIFdata);
 
-	if( (mode != 0)&&(MIFpath != NULL) ){
+	if( NetServerMode == true ){
+		//MOD: multiplayer dedicated server (-server)
+		GameInfoData.selectmission_id = NetGetTDMMission();
+		strcpy(GameInfoData.mifpath, "");
+		GameState.SetStateMode(2);
+		if( GameNet.StartServer(&d3dg) == false ){
+			WindowCtrl->ErrorInfo("Multiplayer server: cannot open the UDP port.\nSee xopsHD-server.log.");
+			return 1;
+		}
+	}
+	else if( (mode != 0)&&(MIFpath != NULL) ){
 		//※ミッションを直接起動するならば、addonリストは不要であるため作成しない。
 
 		//起動するミッション設定
@@ -203,6 +213,10 @@ int ResetGame(WindowControl *WindowCtrl)
 //! @brief 基本的な解放処理
 void CleanupGame()
 {
+	//MOD: multiplayer
+	GameNet.Stop();
+	NetCleanup();
+
 	//リソースを解放
 	Resource.DestroyResource();
 
@@ -613,6 +627,20 @@ int mainmenu::Create()
 	}
 
 	modescreen = 0;
+#ifdef XOPS_TESTHOOKS
+	if( getenv("XOPS_AUTOCONNECT") != NULL ){
+		modescreen = 10;
+		char name[MAX_PLAYERNAME+1];
+		GameConfig.GetPlayerName(name);
+		if( getenv("XOPS_TESTNAME") != NULL ){ strcpy(name, getenv("XOPS_TESTNAME")); }
+		GameNetClient.Connect(getenv("XOPS_AUTOCONNECT"), name);
+	}
+#endif
+	if( GameNet.ReturnToMultiplayerMenu == true ){
+		//MOD: back from a multiplayer game
+		GameNet.ReturnToMultiplayerMenu = false;
+		modescreen = 10;
+	}
 
 	gametitle = d3dg->LoadTexture("data\\title.dds", false, false);
 
@@ -652,6 +680,47 @@ int mainmenu::Recovery()
 
 	gametitle = d3dg->LoadTexture("data\\title.dds", false, false);
 
+	return 0;
+}
+
+#ifdef XOPS_TESTHOOKS
+//! @brief Test builds only: save a screenshot every 3 s when XOPS_TESTSHOT=prefix is set
+static void TestHookScreenShot(D3DGraphics *d3dg, const char *tag)
+{
+	static int cnt = 0;
+	static unsigned int last = 0;
+	const char *prefix = getenv("XOPS_TESTSHOT");
+	if( prefix == NULL ){ return; }
+	unsigned int now = GetTickCount();
+	if( now - last < 3000 ){ return; }
+	last = now;
+	char fname[MAX_PATH];
+	sprintf(fname, "%s-%02d-%s.bmp", prefix, cnt, tag);
+	cnt += 1;
+	d3dg->SaveScreenShot(fname);
+}
+#endif
+
+//MOD: multiplayer screen
+#define MPMENU_W 600
+#define MPMENU_H 330
+#define MPMENU_X ((GameConfig.GetScreenWidth() - MPMENU_W)/2)
+#define MPMENU_Y ((GameConfig.GetScreenHeight() - MPMENU_H)/2 + 20)
+#define MPMENU_BTN_Y (MPMENU_Y + MPMENU_H - 34)
+#define MPMENU_LINK_Y (MAINMENU_OPTION_Y - 26)
+#define MPMENU_LINK_TEXT "< MULTIPLAYER (COLDLAPSE SERVER) >"
+
+//! @brief MOD: multiplayer link / button hit test (0: none  1: menu link  2: CONNECT  3: BACK)
+static int GetMultiplayerLinkID(int modescreen, int mx, int my)
+{
+	if( modescreen == 0 ){
+		int w = (int)strlen(MPMENU_LINK_TEXT)*12;
+		if( (MAINMENU_OPTION_X < mx)&&(mx < MAINMENU_OPTION_X + w + 2)&&(MPMENU_LINK_Y < my)&&(my < MPMENU_LINK_Y + 18) ){ return 1; }
+	}
+	if( modescreen == 10 ){
+		if( (MPMENU_X + 60 < mx)&&(mx < MPMENU_X + 60 + 13*14)&&(MPMENU_BTN_Y < my)&&(my < MPMENU_BTN_Y + 20) ){ return 2; }
+		if( (MPMENU_X + MPMENU_W - 60 - 10*14 < mx)&&(mx < MPMENU_X + MPMENU_W - 60)&&(MPMENU_BTN_Y < my)&&(my < MPMENU_BTN_Y + 20) ){ return 3; }
+	}
 	return 0;
 }
 
@@ -752,6 +821,17 @@ void mainmenu::Input()
 			}
 		}
 
+		//MOD: multiplayer screen
+		if( inputCtrl->CheckMouseButtonUpL() ){
+			if( GetMultiplayerLinkID(modescreen, mainmenu_mouseX, mainmenu_mouseY) == 1 ){
+				strcpy(GameNetClient.status, "");
+				modescreen = 10;
+				inputCtrl->GetInputState(false);
+				mainmenu_mouseY_old = mainmenu_mouseY;
+				return;
+			}
+		}
+
 #ifdef ENABLE_MENUOPTIONS
 		//オプション画面切り替え
 		if( inputCtrl->CheckMouseButtonUpL() ){
@@ -764,6 +844,25 @@ void mainmenu::Input()
 		//ESCキーを処理
 		if( inputCtrl->CheckKeyDown(GetEscKeycode()) ){
 			GameState->PushBackSpaceKey();
+		}
+	}
+	else if( modescreen == 10 ){
+		//MOD: multiplayer screen
+		int id = 0;
+		if( inputCtrl->CheckMouseButtonUpL() ){
+			id = GetMultiplayerLinkID(modescreen, mainmenu_mouseX, mainmenu_mouseY);
+		}
+		if( (id == 2)&&(GameNetClient.state != 1) ){
+			char server[128];
+			char name[MAX_PLAYERNAME+1];
+			GameConfig.GetMultiplayerServer(server, sizeof(server));
+			GameConfig.GetPlayerName(name);
+			GameNetClient.Connect(server, name);
+		}
+		if( (id == 3)||(inputCtrl->CheckKeyDown(GetEscKeycode())) ){
+			if( GameNetClient.state == 1 ){ GameNetClient.Disconnect(); }
+			strcpy(GameNetClient.status, "");
+			modescreen = 0;
 		}
 	}
 	else{
@@ -794,7 +893,23 @@ void mainmenu::Process()
 	camera_rx = DegreeToRadian(45);
 	camera_ry = DegreeToRadian(-25);
 
-	if( modescreen != 0 ){
+	if( modescreen == 10 ){
+		//MOD: multiplayer connect
+		if( GameNetClient.state == 1 ){
+			GameNetClient.PollConnect();
+		}
+		if( GameNetClient.state == 2 ){
+			if( GameNet.StartClient(d3dg) == true ){
+				GameState->SetSkipBriefing(true);
+				GameState->PushMouseButton();
+			}
+			else{
+				GameNetClient.Disconnect();
+				strcpy(GameNetClient.status, "NETWORK ERROR");
+			}
+		}
+	}
+	else if( modescreen != 0 ){
 #ifdef ENABLE_MENUOPTIONS
 		ProcessOptions();
 #endif
@@ -977,6 +1092,83 @@ void mainmenu::Render2D()
 		d3dg->Draw2DTextureFontText(MAINMENU_OPTION_X+1, MAINMENU_OPTION_Y+1, "< OPTIONS >", d3dg->GetColorCode(0.0f,0.0f,0.0f,1.0f), 12, 16);
 		d3dg->Draw2DTextureFontText(MAINMENU_OPTION_X, MAINMENU_OPTION_Y, "< OPTIONS >", color, 12, 16);
 #endif	//ENABLE_MENUOPTIONS
+
+		//MOD: multiplayer link
+		{
+			int w = (int)strlen(MPMENU_LINK_TEXT)*12;
+			d3dg->Draw2DBox(MAINMENU_OPTION_X, MPMENU_LINK_Y, MAINMENU_OPTION_X+w+2, MPMENU_LINK_Y+16+2, d3dg->GetColorCode(0.0f,0.0f,0.0f,0.5f));
+			if( (GetMultiplayerLinkID(modescreen, mainmenu_mouseX, mainmenu_mouseY) == 1)&&(scrolling == false) ){
+				color = d3dg->GetColorCode(0.0f,1.0f,1.0f,1.0f);
+			}
+			else{
+				color = d3dg->GetColorCode(1.0f,0.85f,0.3f,1.0f);
+			}
+			d3dg->Draw2DTextureFontText(MAINMENU_OPTION_X+1, MPMENU_LINK_Y+1, MPMENU_LINK_TEXT, d3dg->GetColorCode(0.0f,0.0f,0.0f,1.0f), 12, 16);
+			d3dg->Draw2DTextureFontText(MAINMENU_OPTION_X, MPMENU_LINK_Y, MPMENU_LINK_TEXT, color, 12, 16);
+		}
+	}
+	else if( modescreen == 10 ){
+		//MOD: multiplayer screen (warning + connect)
+		int white = d3dg->GetColorCode(1.0f,1.0f,1.0f,1.0f);
+		int black = d3dg->GetColorCode(0.0f,0.0f,0.0f,1.0f);
+		int yellow = d3dg->GetColorCode(1.0f,0.85f,0.3f,1.0f);
+		int gray = d3dg->GetColorCode(0.7f,0.7f,0.7f,1.0f);
+		char str[256];
+		char text[256];
+
+		d3dg->Draw2DBox(MPMENU_X, MPMENU_Y, MPMENU_X + MPMENU_W, MPMENU_Y + MPMENU_H, d3dg->GetColorCode(0.0f,0.0f,0.0f,0.75f));
+		d3dg->Draw2DTextureFontText(MPMENU_X + 15 +1, MPMENU_Y + 12 +1, "MULTIPLAYER - COLDLAPSE SERVER", black, 16, 22);
+		d3dg->Draw2DTextureFontText(MPMENU_X + 15, MPMENU_Y + 12, "MULTIPLAYER - COLDLAPSE SERVER", white, 16, 22);
+
+		d3dg->Draw2DTextureFontText(MPMENU_X + 15, MPMENU_Y + 46, "THIS SERVER IS FREE AND RUN IN GOOD FAITH.", yellow, 10, 14);
+		d3dg->Draw2DTextureFontText(MPMENU_X + 15, MPMENU_Y + 62, "IT MAY SHUT DOWN AT ANY TIME, WITHOUT NOTICE.", yellow, 10, 14);
+
+		static const char *WarnKO[4] = {
+			u8"이 서버는 Coldlapse가 무료로, 선의로 운영합니다.",
+			u8"서버는 예고 없이 언제든지 운영이 중단될 수 있습니다.",
+			u8"팀 데스매치 / DUEL / 최대 12명 (빈 자리는 봇) / 자동 팀 밸런스",
+			u8"GitHub 공식 릴리즈 버전의 xopsHD로만 접속할 수 있습니다."
+		};
+		static const char *WarnJA[4] = {
+			u8"このサーバーは Coldlapse が無料・善意で運営しています。",
+			u8"サーバーは予告なく、いつでも運営を終了する場合があります。",
+			u8"チームデスマッチ / DUEL / 最大12人（空き枠はボット）/ 自動チームバランス",
+			u8"GitHub の公式リリース版 xopsHD でのみ接続できます。"
+		};
+		for(int i=0; i<4; i++){
+			NetUtf8ToGameText((GameConfig.GetLanguage() == 1) ? WarnKO[i] : WarnJA[i], text, sizeof(text));
+			d3dg->Draw2DMSFontText(MPMENU_X + 15 +1, MPMENU_Y + 92 + i*24 +1, text, black);
+			d3dg->Draw2DMSFontText(MPMENU_X + 15, MPMENU_Y + 92 + i*24, text, (i < 2) ? yellow : white);
+		}
+
+		char server[128];
+		char name[MAX_PLAYERNAME+1];
+		GameConfig.GetMultiplayerServer(server, sizeof(server));
+		GameConfig.GetPlayerName(name);
+		sprintf(str, "SERVER: %s", server);
+		CharUpperBuffA(str, (DWORD)strlen(str));		//the texture font has no lowercase
+		d3dg->Draw2DTextureFontText(MPMENU_X + 15, MPMENU_Y + 196, str, gray, 10, 14);
+		sprintf(str, "NAME: %s", name);
+		CharUpperBuffA(str, (DWORD)strlen(str));		//the texture font has no lowercase
+		d3dg->Draw2DTextureFontText(MPMENU_X + 15, MPMENU_Y + 214, str, gray, 10, 14);
+
+		//status
+		if( GameNetClient.status[0] != '\0' ){
+			int scolor = white;
+			if( GameNetClient.state == 1 ){ scolor = d3dg->GetColorCode(0.5f,1.0f,1.0f,1.0f); }
+			if( GameNetClient.state == 0 || GameNetClient.state == 3 ){ scolor = d3dg->GetColorCode(1.0f,0.4f,0.4f,1.0f); }
+			d3dg->Draw2DTextureFontText(MPMENU_X + 15 +1, MPMENU_Y + 242 +1, GameNetClient.status, black, 12, 16);
+			d3dg->Draw2DTextureFontText(MPMENU_X + 15, MPMENU_Y + 242, GameNetClient.status, scolor, 12, 16);
+		}
+
+		int hover = GetMultiplayerLinkID(modescreen, mainmenu_mouseX, mainmenu_mouseY);
+		int btn = white;
+		int btnon = d3dg->GetColorCode(0.0f,1.0f,1.0f,1.0f);
+		const char *connectlabel = (GameNetClient.state == 1) ? "CONNECTING..." : "< CONNECT >";
+		d3dg->Draw2DTextureFontText(MPMENU_X + 60 +1, MPMENU_BTN_Y +1, connectlabel, black, 14, 20);
+		d3dg->Draw2DTextureFontText(MPMENU_X + 60, MPMENU_BTN_Y, connectlabel, (hover == 2) ? btnon : btn, 14, 20);
+		d3dg->Draw2DTextureFontText(MPMENU_X + MPMENU_W - 60 - 10*14 +1, MPMENU_BTN_Y +1, "< BACK >", black, 14, 20);
+		d3dg->Draw2DTextureFontText(MPMENU_X + MPMENU_W - 60 - 10*14, MPMENU_BTN_Y, "< BACK >", (hover == 3) ? btnon : btn, 14, 20);
 	}
 	else{
 #ifdef ENABLE_MENUOPTIONS
@@ -992,6 +1184,10 @@ void mainmenu::Render2D()
 
 	//ゲームのロゴマーク描画
 	d3dg->Draw2DTextureScaling(20, 25, gametitle, 480, 80, 1.0f);
+
+#ifdef XOPS_TESTHOOKS
+	TestHookScreenShot(d3dg, "menu");
+#endif
 
 	//ブラックアウト設定
 	if( framecnt < (int)(2.0f*GAMEFPS) ){
@@ -2021,6 +2217,21 @@ int maingame::GetGameSpeed()
 
 int maingame::Create()
 {
+	//MOD: multiplayer
+	NetMode = GameNet.GetMode();
+	NetShowScores = false;
+	if( NetMode != 0 ){
+		char mifpath[MAX_PATH];
+		char mifname[MAX_PATH];
+		GameInfoData.selectmission_id = NetGetTDMMission();
+		GameParamInfo.GetOfficialMission(GameInfoData.selectmission_id, NULL, NULL, mifpath, mifname, NULL, NULL);
+		strcat(mifpath, mifname);
+		strcat(mifpath, ".txt");
+		if( MIFdata.LoadFiledata(mifpath, true) != 0 ){
+			return 1;
+		}
+	}
+
 	memcpy(&MainGameInfo, &GameInfoData, sizeof(GameInfo));
 	char path[MAX_PATH];
 	char bdata[MAX_PATH];
@@ -2070,6 +2281,16 @@ int maingame::Create()
 	d3dg->LoadMapdata(&BlockData, path);
 	CollD.InitCollision(&BlockData);
 
+	//MOD: multiplayer uses its own point table (spawns and bot routes)
+	if( NetMode != 0 ){
+		int count;
+		const NetMapPoint *points = NetGetTDMPoints(&count);
+		PointData.ClearPointData(count);
+		for(int i=0; i<count; i++){
+			PointData.SetPointData(i, points[i].x, points[i].y, points[i].z, points[i].r, points[i].p1, points[i].p2, points[i].p3, points[i].p4);
+		}
+	}
+
 	//ポイントデータ初期化
 	ObjMgr.LoadPointData();
 
@@ -2080,6 +2301,17 @@ int maingame::Create()
 	for(int i=0; i<MAX_HUMAN; i++){
 		HumanAI[i].SetClass(&ObjMgr, i, &BlockData, &PointData, &GameParamInfo, &CollD, GameSound);
 		HumanAI[i].Init();
+	}
+
+	//MOD: multiplayer: soldiers, loadout, and the local player's slot
+	if( NetMode != 0 ){
+		GameNet.SetupMatch();
+		if( NetMode == 2 ){
+			ObjMgr.SetPlayerID(GameNet.GetMySlot());
+		}
+		else{
+			ObjMgr.SetPlayerID(0);
+		}
 	}
 
 
@@ -2291,6 +2523,50 @@ void maingame::Input()
 	//MOD: 一時停止メニュー
 	if( Pause_flag == true ){
 		InputPause();
+		if( NetMode == 2 ){
+			//keep the connection alive (no buttons)
+			GameNet.ClientSendCommand(0, mouse_rx, mouse_ry);
+		}
+		time_input = GetTimeMS() - time;
+		return;
+	}
+
+	//MOD: multiplayer has its own input handling
+	if( NetMode != 0 ){
+		//no input while another window has the focus
+		DWORD pid = 0;
+		GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+		bool testinput = false;
+#ifdef XOPS_TESTHOOKS
+		testinput = (getenv("XOPS_TESTINPUT") != NULL);
+#endif
+		if( (pid != GetCurrentProcessId())&&(testinput == false) ){
+			NetShowScores = false;
+			if( NetMode == 2 ){ GameNet.ClientSendCommand(0, mouse_rx, mouse_ry); }
+			time_input = GetTimeMS() - time;
+			return;
+		}
+
+		inputCtrl->GetInputState(true);
+		inputCtrl->MoveMouseCenter();
+
+		int x, y;
+		inputCtrl->GetMouseMovement(&x, &y);
+		ScopeParameter sparam;
+		GameParamInfo.GetScopeParam(myHuman->GetScopeMode(), &sparam);
+		float MouseSensitivity = DegreeToRadian(1) * sparam.MouseRange * GameConfig.GetMouseSensitivity();
+		if( GameConfig.GetInvertMouseFlag() == true ){
+			y *= -1;
+		}
+
+		if( inputCtrl->CheckKeyDown(GetEscKeycode())&&(testinput == false) ){
+			OpenPauseMenu();
+			if( NetMode == 2 ){ GameNet.ClientSendCommand(0, mouse_rx, mouse_ry); }
+			time_input = GetTimeMS() - time;
+			return;
+		}
+
+		InputNet(myHuman, x, y, MouseSensitivity);
 		time_input = GetTimeMS() - time;
 		return;
 	}
@@ -2701,6 +2977,79 @@ void maingame::InputPlayer(human *myHuman, int mouse_x, int mouse_y, float Mouse
 	}
 }
 
+//! @brief MOD: multiplayer input (client: build and send a command, server: spectator camera)
+void maingame::InputNet(human *myHuman, int mouse_x, int mouse_y, float MouseSensitivity)
+{
+	//scoreboard (TAB)
+	NetShowScores = inputCtrl->CheckKeyNow(OriginalkeycodeToDinputdef(0x10));
+
+	//UI mode (F2) and third person camera (F1)
+	if( inputCtrl->CheckKeyDown( GetFunctionKeycode(2) ) ){
+		if( Camera_F2mode == 2 ){ Camera_F2mode = 0; }
+		else{ Camera_F2mode += 1; }
+	}
+	if( inputCtrl->CheckKeyDown( GetFunctionKeycode(1) ) ){
+		Camera_F1mode = !Camera_F1mode;
+		view_rx = 0.0f;
+		view_ry = Camera_F1mode ? VIEW_F1MODE_ANGLE : 0.0f;
+	}
+
+	if( NetMode == 1 ){
+		//server: watch a soldier, LEFT/RIGHT to switch
+		int id = ObjMgr.GetPlayerID();
+		if( inputCtrl->CheckKeyDown(OriginalkeycodeToDinputdef(0x02)) ){ id = (id + NET_SLOTS - 1) % NET_SLOTS; }
+		if( inputCtrl->CheckKeyDown(OriginalkeycodeToDinputdef(0x03)) ){ id = (id + 1) % NET_SLOTS; }
+		ObjMgr.SetPlayerID(id);
+		ObjMgr.GetPlayerHumanObject()->GetRxRy(&mouse_rx, &mouse_ry);
+		return;
+	}
+
+	unsigned short buttons = 0;
+	if( myHuman->GetHP() > 0 ){
+		mouse_rx += mouse_x * MouseSensitivity;
+		mouse_ry -= mouse_y * MouseSensitivity;
+
+		if(      (CheckInputControl(KEY_TURNUP, 0) == true)&&(CheckInputControl(KEY_TURNDOWN, 0) == false) ){ add_camera_ry += (INPUT_ARROWKEYS_ANGLE - add_camera_ry)*0.2f; }
+		else if( (CheckInputControl(KEY_TURNDOWN, 0) == true)&&(CheckInputControl(KEY_TURNUP, 0) == false) ){ add_camera_ry += (INPUT_ARROWKEYS_ANGLE*-1 - add_camera_ry)*0.2f; }
+		else { add_camera_ry = 0.0f; }
+		if(      (CheckInputControl(KEY_TURNLEFT, 0) == true)&&(CheckInputControl(KEY_TURNRIGHT, 0) == false) ){ add_camera_rx += (INPUT_ARROWKEYS_ANGLE*-1 - add_camera_rx)*0.2f; }
+		else if( (CheckInputControl(KEY_TURNRIGHT, 0) == true)&&(CheckInputControl(KEY_TURNLEFT, 0) == false) ){ add_camera_rx += (INPUT_ARROWKEYS_ANGLE - add_camera_rx)*0.2f; }
+		else { add_camera_rx = 0.0f; }
+		mouse_rx += add_camera_rx;
+		mouse_ry += add_camera_ry;
+		if( mouse_ry > DegreeToRadian(70) ) mouse_ry = DegreeToRadian(70);
+		if( mouse_ry < DegreeToRadian(-70) ) mouse_ry = DegreeToRadian(-70);
+
+		myHuman->SetRxRy(mouse_rx, mouse_ry);
+
+		if( CheckInputControl(KEY_MOVEFORWARD, 0) ){ buttons |= NETBTN_FORWARD; }
+		else if( CheckInputControl(KEY_MOVEBACKWARD, 0) ){ buttons |= NETBTN_BACK; }
+		if( CheckInputControl(KEY_MOVELEFT, 0) ){ buttons |= NETBTN_LEFT; }
+		else if( CheckInputControl(KEY_MOVERIGHT, 0) ){ buttons |= NETBTN_RIGHT; }
+		if( CheckInputControl(KEY_WALK, 0) ){ buttons |= NETBTN_WALK; }
+		if( CheckInputControl(KEY_JUMP, 1) ){ buttons |= NETBTN_JUMP; }
+		if( CheckInputControl(KEY_SHOT, 0) ){ buttons |= NETBTN_FIRE; }
+		if( CheckInputControl(KEY_SHOT, 1) ){ buttons |= NETBTN_FIREDOWN; }
+		if( CheckInputControl(KEY_RELOAD, 1) ){ buttons |= NETBTN_RELOAD; }
+		if( CheckInputControl(KEY_SWITCHWEAPON, 1) ){ buttons |= NETBTN_SWITCH; }
+		if( CheckInputControl(KEY_WEAPON1, 1) ){ buttons |= NETBTN_WEAPON1; }
+		if( CheckInputControl(KEY_WEAPON2, 1) ){ buttons |= NETBTN_WEAPON2; }
+		if( CheckInputControl(KEY_SHOTMODE, 1) ){ buttons |= NETBTN_SHOTMODE; }
+		if( CheckInputControl(KEY_ZOOMSCOPE, 1) ){ buttons |= NETBTN_ZOOM; }
+#ifdef XOPS_TESTHOOKS
+		if( getenv("XOPS_TESTINPUT") != NULL ){
+			//scripted: walk forward, turn slowly, fire bursts
+			buttons = NETBTN_FORWARD;
+			mouse_rx += DegreeToRadian(1.5f);
+			if( (framecnt / 20) % 3 == 0 ){ buttons |= NETBTN_FIRE; }
+			if( framecnt % 60 == 0 ){ buttons |= NETBTN_FIREDOWN; }
+			myHuman->SetRxRy(mouse_rx, mouse_ry);
+		}
+#endif
+	}
+	GameNet.ClientSendCommand(buttons, mouse_rx, mouse_ry);
+}
+
 //! @brief フリーカメラ操作系の入力処理
 //! @param mouse_x マウスのX座標
 //! @param mouse_y マウスのY座標 
@@ -2749,8 +3098,27 @@ void maingame::InputViewCamera(int mouse_x, int mouse_y, float MouseSensitivity)
 
 void maingame::Process()
 {
-	//MOD: 一時停止中は処理しない
-	if( Pause_flag == true ){ return; }
+	//MOD: 一時停止中は処理しない（マルチプレイでは止めない）
+	if( (Pause_flag == true)&&(NetMode == 0) ){ return; }
+
+	//MOD: multiplayer simulation
+	if( NetMode != 0 ){
+		time = GetTimeMS();
+		if( NetMode == 1 ){
+			GameNet.ServerTick();
+		}
+		else{
+			GameNet.ClientTick(&mouse_rx, &mouse_ry);
+			if( GameNet.ClientDisconnected() ){
+				if( Pause_flag == true ){ ClosePauseMenu(false); }
+				GameState->PushBackSpaceKey();
+				return;
+			}
+		}
+		time_process_object = GetTimeMS() - time;
+		time_process_ai = 0;
+		time_process_event = 0;
+	}
 
 	//プレイヤーのクラスを取得
 	human *myHuman = ObjMgr.GetPlayerHumanObject();
@@ -2759,6 +3127,8 @@ void maingame::Process()
 	int kill, headshot;
 
 	//-----------------------------------
+
+	if( NetMode == 0 ){
 
 	time = GetTimeMS();
 
@@ -2812,10 +3182,12 @@ void maingame::Process()
 		}
 	}
 
+	}	//MOD: NetMode == 0
+
 	//-----------------------------------
 
 	time = GetTimeMS();
-	if( EventStop == false ){
+	if( (EventStop == false)&&(NetMode == 0) ){
 		//イベント実行
 		for(int i=0; i<TOTAL_EVENTLINE; i++){
 			if( end_framecnt == 0 ){
@@ -3692,10 +4064,24 @@ void maingame::Render2D()
 		}
 	}
 
+	//MOD: multiplayer HUD
+	if( NetMode != 0 ){
+		bool showscores = NetShowScores;
+#ifdef XOPS_TESTHOOKS
+		if( (getenv("XOPS_TESTSCORES") != NULL)&&((framecnt / 40) % 2 == 0) ){ showscores = true; }
+#endif
+		GameNet.RenderHUD(showscores);
+		GameNet.RenderServerInfo();
+	}
+
 	//MOD: 一時停止メニュー
 	if( Pause_flag == true ){
 		RenderPause();
 	}
+
+#ifdef XOPS_TESTHOOKS
+	TestHookScreenShot(d3dg, "game");
+#endif
 
 	time_render = GetTimeMS() - time;
 }
@@ -3859,8 +4245,9 @@ void maingame::RenderPause()
 	d3dg->Draw2DBox(0, 0, GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), d3dg->GetColorCode(0.0f,0.0f,0.0f,0.4f));
 	d3dg->Draw2DBox(PAUSE_X, PAUSE_Y, PAUSE_X + PAUSE_W, PAUSE_Y + PAUSE_H, d3dg->GetColorCode(0.0f,0.0f,0.0f,0.6f));
 
-	d3dg->Draw2DTextureFontText(PAUSE_X + 15 +1, PAUSE_Y + 12 +1, "PAUSE / OPTIONS", black, 18, 24);
-	d3dg->Draw2DTextureFontText(PAUSE_X + 15, PAUSE_Y + 12, "PAUSE / OPTIONS", white, 18, 24);
+	const char *pausetitle = (NetMode == 0) ? "PAUSE / OPTIONS" : "OPTIONS (GAME CONTINUES)";
+	d3dg->Draw2DTextureFontText(PAUSE_X + 15 +1, PAUSE_Y + 12 +1, pausetitle, black, 18, 24);
+	d3dg->Draw2DTextureFontText(PAUSE_X + 15, PAUSE_Y + 12, pausetitle, white, 18, 24);
 
 	for(int i=0; i<PAUSE_ROWS_ARROW; i++){
 		int y = PAUSE_ROW_Y(i);
@@ -3910,8 +4297,11 @@ void maingame::RenderPause()
 
 	d3dg->Draw2DTextureFontText(PAUSE_X + 45 +1, PAUSE_BTN_Y +1, "< RESUME >", black, 12, 16);
 	d3dg->Draw2DTextureFontText(PAUSE_X + 45, PAUSE_BTN_Y, "< RESUME >", (hover == PAUSE_ID_RESUME) ? btnon : btn, 12, 16);
-	d3dg->Draw2DTextureFontText(PAUSE_X + 270 +1, PAUSE_BTN_Y +1, "< EXIT MISSION >", black, 12, 16);
-	d3dg->Draw2DTextureFontText(PAUSE_X + 270, PAUSE_BTN_Y, "< EXIT MISSION >", (hover == PAUSE_ID_EXIT) ? btnon : btn, 12, 16);
+	const char *exitlabel = "< EXIT MISSION >";
+	if( NetMode == 1 ){ exitlabel = "< STOP SERVER >"; }
+	if( NetMode == 2 ){ exitlabel = "< DISCONNECT >"; }
+	d3dg->Draw2DTextureFontText(PAUSE_X + 270 +1, PAUSE_BTN_Y +1, exitlabel, black, 12, 16);
+	d3dg->Draw2DTextureFontText(PAUSE_X + 270, PAUSE_BTN_Y, exitlabel, (hover == PAUSE_ID_EXIT) ? btnon : btn, 12, 16);
 
 	d3dg->Draw2DTextureFontText(PAUSE_X + 25 +1, PAUSE_BTN_Y - 30 +1, "KEYS / RESOLUTION: MAIN MENU > OPTIONS", black, 10, 14);
 	d3dg->Draw2DTextureFontText(PAUSE_X + 25, PAUSE_BTN_Y - 30, "KEYS / RESOLUTION: MAIN MENU > OPTIONS", gray, 10, 14);
@@ -5343,6 +5733,12 @@ void maingame::Destroy()
 	if( InfoConsoleData != NULL ){ delete [] InfoConsoleData; }
 	ConsoleTextBoxControl.DestroyTextBox();
 #endif
+
+	//MOD: leaving a multiplayer game ends the session
+	if( NetMode != 0 ){
+		GameNet.Stop();
+		NetMode = 0;
+	}
 
 	GameState->NextState();
 }

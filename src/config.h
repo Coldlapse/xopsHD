@@ -94,6 +94,7 @@ class Config
 	int CustomWidth;					//!< カスタム解像度（幅）
 	int CustomHeight;					//!< カスタム解像度（高さ）
 	int MaxFPS;							//!< FPS上限　-1：オリジナル　0：無制限
+	char MPServer[128];					//!< MOD: multiplayer server (host:port)
 	bool VSyncFlag;						//!< 垂直同期
 	bool HDTextureFlag;					//!< HDテクスチャ使用
 	int Anisotropy;						//!< 異方性フィルタリング
@@ -138,6 +139,7 @@ public:
 	bool GetMouseLimitFlag();
 	bool GetRawMouseFlag();
 	float GetVolume();
+	void GetMultiplayerServer(char *out, int outlen);
 	void SetVolume(float volume);
 
 	//MOD 追加設定

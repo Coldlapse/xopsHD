@@ -67,6 +67,7 @@ class StateMachine
 	int NowState;	//!< 現在のステート
 	bool back;		//!< ESCキーが押された
 	bool f12;		//!< F12キーが押された
+	bool skipbriefing;	//!< MOD: go from the menu straight to the main game (multiplayer)
 
 public:
 	StateMachine();
@@ -77,6 +78,7 @@ public:
 	void PushBackSpaceKey();
 	void PushF12Key();
 	int GetState();
+	void SetSkipBriefing(bool flag);
 };
 
 #endif

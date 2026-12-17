@@ -35,6 +35,7 @@
 Config::Config()
 {
 	//各種メンバー変数初期化
+	strcpy(MPServer, NET_DEFAULT_SERVER);
 	for(int i=0; i<TOTAL_ControlKey; i++){
 		Keycode[i] = 0;
 	}
@@ -750,6 +751,12 @@ bool Config::SaveExtFile(const char *fname)
 	fprintf(fp, ";Game sound volume. (0.0 ~ 1.0)\n");
 	fprintf(fp, "MasterVolume = %.2f\n", mastervolume);
 	fprintf(fp, "\n");
+	fprintf(fp, "\n");
+
+	fprintf(fp, "[Multiplayer]\n");
+	fprintf(fp, ";Multiplayer server address (host:port).\n");
+	fprintf(fp, "Server = %s\n", MPServer);
+	fprintf(fp, "\n");
 
 	fclose(fp);
 	return true;
@@ -838,6 +845,10 @@ int Config::LoadExtFile(const char *fname, bool applysize)
 	mastervolume = INIConfig.GetINIFileFloat("Sounds", "MasterVolume", 1.0f, NULL);
 	if( mastervolume < 0.0f ){ mastervolume = 0.0f; }
 	if( mastervolume > 1.0f ){ mastervolume = 1.0f; }
+
+	//MOD: multiplayer server
+	INIConfig.GetINIFileString("Multiplayer", "Server", NET_DEFAULT_SERVER, MPServer, sizeof(MPServer));
+	if( MPServer[0] == '\0' ){ strcpy(MPServer, NET_DEFAULT_SERVER); }
 
 	INIConfig.ReleaseINIFile();
 
@@ -998,6 +1009,13 @@ bool Config::GetMouseLimitFlag()
 
 //! @brief 音量設定を取得
 //! @return 値
+//! @brief MOD: multiplayer server address
+void Config::GetMultiplayerServer(char *out, int outlen)
+{
+	strncpy(out, MPServer, outlen-1);
+	out[outlen-1] = '\0';
+}
+
 float Config::GetVolume()
 {
 	return mastervolume;

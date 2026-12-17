@@ -130,6 +130,16 @@ class ObjectManager
 	int SortEffect(float camera_x, float camera_y, float camera_z, effectdata data[]);
 	void ShotWeaponEffect(int humanid);
 	void ShotWeaponYakkyou(int humanid);
+	bool SpawnShot(const NetShot *shot, bool playerflag);
+	void NetRecordKill(int killer, int victim, bool headshot);
+
+	int NetMode;							//!< MOD: 0 なし　1 サーバー　2 クライアント
+	bool NetPlayerFlag[MAX_HUMAN];			//!< MOD: 人が操作する兵士
+	int WeaponDropAge[MAX_WEAPON];			//!< MOD: 落ちた武器の経過フレーム
+	NetShot NetShots[NET_MAX_SHOTS];		//!< MOD: 記録した発砲
+	int NetShotCount;						//!< MOD: 記録した発砲の数
+	int NetKills[32][3];					//!< MOD: 記録した死亡（倒した人・倒された人・ヘッドショット）
+	int NetKillCount;						//!< MOD: 記録した死亡の数
 
 public:
 	ObjectManager();
@@ -186,6 +196,17 @@ public:
 	void IP_Restore();
 	void RenderLog(int x, int y);
 	void Cleanup();
+	void SetNetMode(int mode);
+	int GetNetMode();
+	void SetNetPlayerFlag(int id, bool flag);
+	int NetTakeShots(NetShot *out, int max);
+	int NetTakeKills(int killer[], int victim[], int headshot[], int max);
+	void NetReplayShot(const NetShot *shot);
+	void NetGetHumanState(int id, NetHumanState *out);
+	void NetApplyHumanState(int id, const NetHumanState *in);
+	bool NetRespawnHuman(int id, float px, float py, float pz, float rx, int hp, const int WeaponID[]);
+	void NetLogKill(int killer, int victim);
+	void NetLogInfo(const char *str);
 };
 
 //! @brief 弾対人判定用クラス

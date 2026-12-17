@@ -102,6 +102,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 			}
 #endif
 
+			//MOD: "-server" runs the multiplayer server
+			if( strcmp(__argv[param], "-server") == 0 ){
+				NetServerMode = true;
+				NetSessionActive = true;
+				continue;
+			}
+
 #ifdef ENABLE_AUTOLOADMIF
 			//"Dir"が与えられていたら、カレントディレクトリ移動
 			if( CheckCommandParameter(__argv[param], "-Dir") == true ){
@@ -213,6 +220,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	GameConfig.LoadExtFile(NULL);
 #endif
 
+#ifdef XOPS_TESTHOOKS
+	if( getenv("XOPS_AUTOCONNECT") != NULL ){ NetSessionActive = true; }
+#endif
+
 	//MOD: テスト用（環境変数 XOPS_TESTWINDOW=画面サイズ番号 でウィンドウ表示を強制）
 	if( getenv("XOPS_TESTWINDOW") != NULL ){
 		GameConfig.SetFullscreenFlag(false);
@@ -241,7 +252,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 	//ウィンドウ初期化
 	MainWindow.SetParam(hPrevInstance, nCmdShow);
-	MainWindow.InitWindow(GAMENAME, GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), GameConfig.GetFullscreenFlag());
+	if( NetServerMode == true ){
+		//MOD: the server always runs in a window
+		GameConfig.SetFullscreenFlag(false);
+	}
+	MainWindow.InitWindow(NetServerMode ? GAMENAME " - Multiplayer Server" : GAMENAME, GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), GameConfig.GetFullscreenFlag());
 
 	//基本的な初期化処理
 #ifdef ENABLE_AUTOLOADMIF
@@ -326,6 +341,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 				//FPS上限
 				int maxfps = GameConfig.GetMaxFPS();
+				if( NetServerMode == true ){ maxfps = 30; }		//MOD: the server window only needs a preview
 				if( maxfps > 0 ){
 					double frametime = 1000.0 / maxfps;
 					double target = lastframe + frametime;

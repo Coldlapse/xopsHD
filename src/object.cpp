@@ -3702,3 +3702,113 @@ int HumanMotionControl::GetMoveMotionCnt()
 	if( walkcnt > 0 ){ return walkcnt; }
 	return runcnt;
 }
+//! @brief MOD: Write this soldier's state for a network snapshot
+void human::NetGetState(NetHumanState *out)
+{
+	memset(out, 0, sizeof(NetHumanState));
+	out->enable = EnableFlag ? 1 : 0;
+	out->flags = (move_y_flag ? 0x01 : 0) | (move_y_landing ? 0x02 : 0) | (HitFlag ? 0x04 : 0) | (weaponshotframe ? 0x08 : 0) | (Invincible ? 0x10 : 0);
+	out->hp = (short)hp;
+	out->deadstate = (unsigned char)deadstate;
+	out->selectweapon = (unsigned char)selectweapon;
+	out->selectweaponcnt = (unsigned char)selectweaponcnt;
+	out->changeweaponidcnt = (unsigned char)changeweaponidcnt;
+	out->weaponshotcnt = (unsigned char)weaponshotcnt;
+	out->weaponreloadcnt = (unsigned char)weaponreloadcnt;
+	out->weaponburstmodecnt = (unsigned char)weaponburstmodecnt;
+	out->scopemode = (unsigned char)scopemode;
+	out->MoveFlag = (unsigned char)MoveFlag;
+	out->MoveFlag_lt = (unsigned char)MoveFlag_lt;
+	out->move_y_upper = (unsigned char)move_y_upper;
+	out->StateGunsightErrorRange = (signed char)StateGunsightErrorRange;
+	out->ReactionGunsightErrorRange = (signed char)ReactionGunsightErrorRange;
+	out->underblock_id = (short)underblock_id;
+	out->underblock_face = (signed char)underblock_face;
+	out->pos_x = pos_x;
+	out->pos_y = pos_y;
+	out->pos_z = pos_z;
+	out->rotation_x = rotation_x;
+	out->armrotation_y = armrotation_y;
+	out->rotation_y = rotation_y;
+	out->move_x = move_x;
+	out->move_y = move_y;
+	out->move_z = move_z;
+	out->add_ry = add_ry;
+	out->move_rx = move_rx;
+	out->totalmove = totalmove;
+	out->Hit_rx = Hit_rx;
+	for(int i=0; i<TOTAL_HAVEWEAPON; i++){
+		if( weapon[i] == NULL ){
+			out->weapon_id[i] = -1;
+		}
+		else{
+			int id, lnbs, nbs;
+			weapon[i]->GetParamData(&id, &lnbs, &nbs);
+			out->weapon_id[i] = (signed char)id;
+			out->weapon_lnbs[i] = (short)lnbs;
+			out->weapon_nbs[i] = (short)nbs;
+		}
+	}
+}
+
+//! @brief MOD: Apply a network snapshot to this soldier
+//! @param in_weapon weapon objects to hold (already matching in->weapon_id; NULL for none)
+void human::NetSetState(const NetHumanState *in, class weapon *in_weapon[])
+{
+	EnableFlag = (in->enable != 0);
+	move_y_flag = (in->flags & 0x01) != 0;
+	move_y_landing = (in->flags & 0x02) != 0;
+	HitFlag = (in->flags & 0x04) != 0;
+	weaponshotframe = (in->flags & 0x08) != 0;
+	Invincible = (in->flags & 0x10) != 0;
+	hp = in->hp;
+	deadstate = in->deadstate;
+	selectweapon = in->selectweapon;
+	if( (selectweapon < 0)||(TOTAL_HAVEWEAPON <= selectweapon) ){ selectweapon = 0; }
+	selectweaponcnt = in->selectweaponcnt;
+	changeweaponidcnt = in->changeweaponidcnt;
+	weaponshotcnt = in->weaponshotcnt;
+	weaponreloadcnt = in->weaponreloadcnt;
+	weaponburstmodecnt = in->weaponburstmodecnt;
+	scopemode = in->scopemode;
+	MoveFlag = in->MoveFlag;
+	MoveFlag_lt = in->MoveFlag_lt;
+	move_y_upper = in->move_y_upper;
+	StateGunsightErrorRange = in->StateGunsightErrorRange;
+	ReactionGunsightErrorRange = in->ReactionGunsightErrorRange;
+	underblock_id = in->underblock_id;
+	underblock_face = in->underblock_face;
+	pos_x = in->pos_x;
+	pos_y = in->pos_y;
+	pos_z = in->pos_z;
+	rotation_x = in->rotation_x;
+	armrotation_y = in->armrotation_y;
+	rotation_y = in->rotation_y;
+	move_x = in->move_x;
+	move_y = in->move_y;
+	move_z = in->move_z;
+	add_ry = in->add_ry;
+	move_rx = in->move_rx;
+	totalmove = in->totalmove;
+	Hit_rx = in->Hit_rx;
+	for(int i=0; i<TOTAL_HAVEWEAPON; i++){
+		weapon[i] = in_weapon[i];
+		if( weapon[i] != NULL ){
+			weapon[i]->SetParamData(in->weapon_id[i], in->weapon_lnbs[i], in->weapon_nbs[i], false);
+		}
+		noweapon_bullets[i] = 0;
+		noweapon_loadbullets[i] = 0;
+	}
+}
+
+//! @brief MOD: Set HP without any side effect (multiplayer)
+void human::NetSetHPDirect(int in_hp)
+{
+	hp = in_hp;
+}
+
+//! @brief MOD: Set the point data number (decides the AI path start)
+void human::NetSetPointDataID(int dataid)
+{
+	point_dataid = dataid;
+}

@@ -164,6 +164,8 @@ public:
 	PointDataInterface();
 	~PointDataInterface();
 	int LoadFiledata(const char *fname);
+	void ClearPointData(int count);
+	void SetPointData(int id, float x, float y, float z, float r, signed short int p1, signed short int p2, signed short int p3, signed short int p4);
 	int Getdata(pointdata *out_data, int id);
 	int SetParam(int id, signed short int p1, signed short int p2, signed short int p3, signed short int p4);
 	int GetMessageText(char *str, int id);

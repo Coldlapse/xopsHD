@@ -48,6 +48,7 @@
 
 //定数
 #define GAMENAME "OpenXOPS"				//!< ゲーム名
+#define NET_DEFAULT_SERVER "xops-mp.coldlapse.dev"	//!< MOD: multiplayer server used by the main menu button
 #define GAMEVERSION "1.080"			//!< ゲームのバージョン
 #define GAMEFRAMEMS 30					//!< フレームあたりの処理時間（ms）
 #define GAMEFPS (1000.0f/GAMEFRAMEMS)	//!< FPS（フレームレート）　1000 / 30 = 33.333[FPS]
@@ -138,6 +139,7 @@
  #include "object.h"
  #include "soundmanager.h"
  #include "gui-object.h"
+ #include "netplay.h"
 #endif
 
 //高レイヤー
@@ -148,6 +150,7 @@
  #include "ai.h"
  #include "statemachine.h"
  #include "event.h"
+ #include "netgame.h"
 #endif
 
 //追加ライブラリ

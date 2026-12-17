@@ -22,6 +22,7 @@ A remaster of the classic freeware FPS **X operations**, for modern PCs. It runs
 | Death | Short freeze before "mission failure" | Failure shows as soon as HP reaches 0, and the camera falls with the body |
 | Language | Japanese | Japanese / Korean font character set, switchable in game |
 | Setup | `config.dat` needed from the config tool | `config.dat` and `config-openxops.ini` are created automatically |
+| Multiplayer | None | Team deathmatch on a free community server, 6 vs 6 with bots and auto team balance |
 
 ## Install
 
@@ -65,6 +66,34 @@ The script writes upscaled copies to `C:\Games\xops\hdtex\` and does not touch t
 ### Korean text
 
 The **Language** option only switches the font character set (Japanese ↔ Korean). Mission and briefing text comes from the game data. To read it in Korean you need a Korean-translated data set, which this project does not provide. With the original Japanese data, keep Language set to Japanese.
+
+## Multiplayer
+
+Click **< MULTIPLAYER (COLDLAPSE SERVER) >** in the main menu, read the notice, then click **CONNECT**.
+
+> **The Coldlapse server is free and run in good faith. It may shut down at any time, without notice.**
+
+- Team deathmatch on **DUEL**, BLUE vs GREEN, always 6 vs 6. Empty slots are bots, and a joining player takes a bot's place.
+- Teams are balanced automatically. Player counts never differ by more than one, so the bots don't all end up on one side. A player who has to move switches at their next death, or after 10 seconds.
+- First team to 50 kills wins, or the team ahead after 10 minutes. Respawn after 3 seconds, with 2 seconds of spawn protection (firing ends it).
+- TAB shows the scoreboard. ESC opens the options and the **DISCONNECT** button; the game does not pause.
+- Only the official `xopsHD.exe` from [Releases](../../releases/latest) can join. The server checks the SHA-256 hash of the exe and of the map file. Keep the game up to date.
+- Your name is the player name in `config.dat`. The server address is `Server` under `[Multiplayer]` in `config-openxops.ini`.
+- There is no client-side prediction yet, so your own movement lags by your ping plus about 60 ms.
+
+### Hosting a server
+
+Run the **official release** `xopsHD.exe` with `-server`. It opens a window that shows the match (LEFT/RIGHT switches the soldier you watch). Close the window to stop the server.
+
+```
+xopsHD.exe -server
+```
+
+- Forward **UDP 27150** on your router to the PC, and allow it in Windows Firewall.
+- `xopsHD-server.ini` is created on first run: port, score limit, time limit, and the exe hash check. Clients running the same exe as the server are always allowed; `AllowedHashes` adds more.
+- `xopsHD-server.log` records joins, leaves, rejects, kills and match results.
+- To point clients at your server, set `Server = your.host:27150` under `[Multiplayer]` in their `config-openxops.ini`.
+- The hash check stops modified or outdated clients from joining by accident. It cannot stop a determined cheater, who can send the official hash from a modified client.
 
 ## Settings
 
