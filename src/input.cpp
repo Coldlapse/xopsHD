@@ -504,8 +504,16 @@ void InputControl::MoveMouseCenter()
 	POINT point;
 
 	//ウィンドウ座標の中央を求める
-	point.x = GameConfig.GetScreenWidth()/2;
-	point.y = GameConfig.GetScreenHeight()/2;
+	//MOD: UI拡大中は GameConfig の画面サイズが仮想解像度を返すため、実際のクライアント領域から求める
+	RECT rc;
+	if( GetClientRect(hWnd, &rc) != FALSE ){
+		point.x = (rc.right - rc.left)/2;
+		point.y = (rc.bottom - rc.top)/2;
+	}
+	else{
+		point.x = GameConfig.GetScreenWidth()/2;
+		point.y = GameConfig.GetScreenHeight()/2;
+	}
 
 #if INPUT_INTERFACE == 0
 	//前回の座標を書き換え

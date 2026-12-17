@@ -33,6 +33,57 @@
 
 #if SOUND_ENGINE == 0
 
+//MOD: オーディオ出力のスリープ防止
+//　無音が続くとオーディオデバイス（USB・HDMI・Bluetooth等）が省電力状態になり、
+//　次の効果音（最初の発砲音など）の冒頭が欠けたり、こもって聞こえたりする。
+//　ゲーム中は無音のループ再生を流し続け、デバイスを起こしたままにする。
+#include <mmsystem.h>
+static HWAVEOUT KeepAliveWave = NULL;			//!< 無音再生用 waveOut ハンドル
+static WAVEHDR KeepAliveHeader;					//!< 無音ループ用ヘッダー
+static short KeepAliveSamples[44100/2*2];		//!< 0.5秒分の無音（16bit ステレオ）
+
+//! @brief 無音のループ再生を開始（MOD）
+static void StartAudioKeepAlive()
+{
+	if( KeepAliveWave != NULL ){ return; }
+
+	WAVEFORMATEX wfx;
+	ZeroMemory(&wfx, sizeof(wfx));
+	wfx.wFormatTag = WAVE_FORMAT_PCM;
+	wfx.nChannels = 2;
+	wfx.nSamplesPerSec = 44100;
+	wfx.wBitsPerSample = 16;
+	wfx.nBlockAlign = wfx.nChannels * wfx.wBitsPerSample / 8;
+	wfx.nAvgBytesPerSec = wfx.nSamplesPerSec * wfx.nBlockAlign;
+	if( waveOutOpen(&KeepAliveWave, WAVE_MAPPER, &wfx, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR ){
+		KeepAliveWave = NULL;
+		return;
+	}
+
+	ZeroMemory(KeepAliveSamples, sizeof(KeepAliveSamples));
+	ZeroMemory(&KeepAliveHeader, sizeof(KeepAliveHeader));
+	KeepAliveHeader.lpData = (LPSTR)KeepAliveSamples;
+	KeepAliveHeader.dwBufferLength = sizeof(KeepAliveSamples);
+	KeepAliveHeader.dwFlags = WHDR_BEGINLOOP | WHDR_ENDLOOP;
+	KeepAliveHeader.dwLoops = 0xFFFFFFFF;	// 実質無限ループ
+	if( waveOutPrepareHeader(KeepAliveWave, &KeepAliveHeader, sizeof(WAVEHDR)) != MMSYSERR_NOERROR ){
+		waveOutClose(KeepAliveWave);
+		KeepAliveWave = NULL;
+		return;
+	}
+	waveOutWrite(KeepAliveWave, &KeepAliveHeader, sizeof(WAVEHDR));
+}
+
+//! @brief 無音のループ再生を停止（MOD）
+static void StopAudioKeepAlive()
+{
+	if( KeepAliveWave == NULL ){ return; }
+	waveOutReset(KeepAliveWave);
+	waveOutUnprepareHeader(KeepAliveWave, &KeepAliveHeader, sizeof(WAVEHDR));
+	waveOutClose(KeepAliveWave);
+	KeepAliveWave = NULL;
+}
+
 //! @brief コンストラクタ
 SoundControl::SoundControl()
 {
@@ -97,6 +148,7 @@ int SoundControl::InitSound(WindowControl *WindowCtrl)
 	if( DSinit != NULL ){
 		//DLL初期化を実行
 		if( DSinit(WindowCtrl->GethWnd()) != 0 ){
+			StartAudioKeepAlive();
 #ifdef ENABLE_DEBUGLOG
 			//ログに出力
 			OutputLog.WriteLog(LOG_COMPLETE, "", "");
@@ -128,6 +180,7 @@ void SoundControl::DestroySound()
 	}
 
 	//DLLを終了
+	StopAudioKeepAlive();
 	if( DSend != NULL ){ DSend(); }
 
 	//DLLを解放
