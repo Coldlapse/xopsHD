@@ -115,6 +115,7 @@ void NetGame::Stop()
 			if( peers[i].used ){ ServerDropPeer(i, true); }
 		}
 		ServerLog("server stopped");
+		NetConsoleClosed();
 		sock.Close();
 		if( logfp != NULL ){ fclose(logfp); logfp = NULL; }
 	}
@@ -159,16 +160,187 @@ void NetGame::SlotName(int slot, char *out)
 
 void NetGame::ServerLog(const char *fmt, ...)
 {
-	if( logfp == NULL ){ return; }
+	char line[600];
 	SYSTEMTIME st;
 	GetLocalTime(&st);
-	fprintf(logfp, "%04d-%02d-%02d %02d:%02d:%02d  ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+	int n = sprintf(line, "%04d-%02d-%02d %02d:%02d:%02d  ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
 	va_list ap;
 	va_start(ap, fmt);
-	vfprintf(logfp, fmt, ap);
+	vsnprintf(line + n, sizeof(line) - n, fmt, ap);
 	va_end(ap);
-	fprintf(logfp, "\n");
-	fflush(logfp);
+	line[sizeof(line)-1] = '\0';
+
+	if( logfp != NULL ){
+		fprintf(logfp, "%s\n", line);
+		fflush(logfp);
+	}
+	if( NetConsoleMode ){
+		NetConsolePrint(line + 11);		//console: time only
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Server console (-server -console)
+//-----------------------------------------------------------------------------
+
+namespace {
+CRITICAL_SECTION ConsoleLock;
+bool ConsoleOpened = false;
+HANDLE ConsoleOut = INVALID_HANDLE_VALUE;
+char ConsoleQueue[8][128];
+int ConsoleQueued = 0;
+volatile LONG ConsoleQuitRequest = 0;
+volatile LONG ConsoleStopped = 0;
+
+DWORD WINAPI ConsoleInputThread(LPVOID)
+{
+	HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+	char buf[256];
+	for(;;){
+		DWORD got = 0;
+		if( ReadConsoleA(in, buf, sizeof(buf)-1, &got, NULL) == FALSE ){ Sleep(200); continue; }
+		buf[got] = '\0';
+		for(int i=0; buf[i] != '\0'; i++){
+			if( (buf[i] == '\r')||(buf[i] == '\n') ){ buf[i] = '\0'; break; }
+		}
+		EnterCriticalSection(&ConsoleLock);
+		if( ConsoleQueued < 8 ){
+			strncpy(ConsoleQueue[ConsoleQueued], buf, 127);
+			ConsoleQueue[ConsoleQueued][127] = '\0';
+			ConsoleQueued += 1;
+		}
+		LeaveCriticalSection(&ConsoleLock);
+	}
+	return 0;
+}
+
+BOOL WINAPI ConsoleCtrlHandler(DWORD type)
+{
+	InterlockedExchange(&ConsoleQuitRequest, 1);
+	if( (type == CTRL_CLOSE_EVENT)||(type == CTRL_LOGOFF_EVENT)||(type == CTRL_SHUTDOWN_EVENT) ){
+		//Windows ends the process when this returns: give the main loop time to tell the players
+		for(int i=0; (i<40)&&(ConsoleStopped == 0); i++){ Sleep(100); }
+	}
+	return TRUE;
+}
+}
+
+//! @brief Open the server console window
+void NetConsoleOpen()
+{
+	if( ConsoleOpened ){ return; }
+	if( AllocConsole() == FALSE ){ return; }
+	InitializeCriticalSection(&ConsoleLock);
+	ConsoleOut = GetStdHandle(STD_OUTPUT_HANDLE);
+	SetConsoleTitleA(GAMENAME " - Multiplayer Server (console)");
+	SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
+	CreateThread(NULL, 0, ConsoleInputThread, NULL, 0, NULL);
+	ConsoleOpened = true;
+	NetConsolePrint("xops : Remastered multiplayer server. Type \"help\" for commands.");
+}
+
+void NetConsolePrint(const char *str)
+{
+	if( ConsoleOpened == false ){ return; }
+	DWORD written;
+	WriteConsoleA(ConsoleOut, str, (DWORD)strlen(str), &written, NULL);
+	WriteConsoleA(ConsoleOut, "\r\n", 2, &written, NULL);
+}
+
+//! @brief The server has shut down (lets the close handler return)
+void NetConsoleClosed()
+{
+	InterlockedExchange(&ConsoleStopped, 1);
+}
+
+void NetGame::ServerPrintStatus()
+{
+	int players = 0;
+	for(int i=0; i<NET_SLOTS; i++){ if( peers[i].used ){ players += 1; } }
+	int secs = matchticks / (int)GAMEFPS;
+	char str[200];
+	sprintf(str, "status: UDP %d  players %d/%d  BLUE %d - GREEN %d  %s %d:%02d", port, players, NET_SLOTS, score[0], score[1],
+		(matchstate == 0) ? "time left" : "next match in", secs/60, secs%60);
+	NetConsolePrint(str);
+}
+
+void NetGame::ServerPrintPlayers()
+{
+	char str[200];
+	int n = 0;
+	for(int i=0; i<NET_SLOTS; i++){
+		if( peers[i].used == false ){ continue; }
+		int slot = peers[i].slot;
+		unsigned char *ip = (unsigned char*)&peers[i].addr.ip;
+		sprintf(str, "  slot %2d  %-5s  %-16s  K %3d  D %3d  ping %4d  %d.%d.%d.%d", slot, NetGetSlotTeam(slot) == NET_TEAM_BLUE ? "BLUE" : "GREEN",
+			peers[i].name, roster[slot].kills, roster[slot].deaths, peers[i].ping, ip[0], ip[1], ip[2], ip[3]);
+		NetConsolePrint(str);
+		n += 1;
+	}
+	if( n == 0 ){ NetConsolePrint("  no players"); }
+}
+
+//! @brief Console commands and the quit request
+void NetGame::ServerConsole()
+{
+	if( ConsoleOpened == false ){ return; }
+
+	if( ConsoleQuitRequest != 0 ){
+		static bool posted = false;
+		if( posted == false ){
+			posted = true;
+			NetConsolePrint("stopping...");
+			PostQuitMessage(0);
+		}
+		return;
+	}
+
+	if( tick % (int)(60.0f*GAMEFPS) == 0 ){ ServerPrintStatus(); }
+
+	char cmds[8][128];
+	int count;
+	EnterCriticalSection(&ConsoleLock);
+	count = ConsoleQueued;
+	memcpy(cmds, ConsoleQueue, sizeof(cmds));
+	ConsoleQueued = 0;
+	LeaveCriticalSection(&ConsoleLock);
+
+	for(int i=0; i<count; i++){
+		char *c = cmds[i];
+		while( *c == ' ' ){ c++; }
+		if( c[0] == '\0' ){ continue; }
+		if( (strcmp(c, "help") == 0)||(strcmp(c, "?") == 0) ){
+			NetConsolePrint("  status       players, score and time");
+			NetConsolePrint("  players      connected players");
+			NetConsolePrint("  kick <slot>  disconnect the player in that slot");
+			NetConsolePrint("  restart      start a new match");
+			NetConsolePrint("  quit         stop the server (also Ctrl+C or closing this window)");
+		}
+		else if( strcmp(c, "status") == 0 ){ ServerPrintStatus(); }
+		else if( strcmp(c, "players") == 0 ){ ServerPrintPlayers(); }
+		else if( strncmp(c, "kick ", 5) == 0 ){
+			int slot = atoi(c + 5);
+			bool done = false;
+			if( (0 <= slot)&&(slot < NET_SLOTS)&&(slotpeer[slot] != -1) ){
+				ServerLog("kick: %s (slot %d)", peers[slotpeer[slot]].name, slot);
+				ServerDropPeer(slotpeer[slot], true);
+				done = true;
+			}
+			if( done == false ){ NetConsolePrint("  no player in that slot (see \"players\")"); }
+		}
+		else if( strcmp(c, "restart") == 0 ){
+			ServerStartMatch();
+			for(int s=0; s<NET_SLOTS; s++){ RespawnSlot(s); }
+			PushEvent(NETEV_MATCHSTART, 0, 0, 0);
+			ServerLog("match restarted from the console");
+		}
+		else if( (strcmp(c, "quit") == 0)||(strcmp(c, "exit") == 0)||(strcmp(c, "stop") == 0) ){
+			InterlockedExchange(&ConsoleQuitRequest, 1);
+		}
+		else{
+			NetConsolePrint("  unknown command (type \"help\")");
+		}
+	}
 }
 
 //! @brief Read xopsHD-server.ini (created with defaults if missing)
@@ -805,6 +977,7 @@ void NetGame::ServerTick()
 {
 	if( mode != 1 ){ return; }
 
+	ServerConsole();
 	ServerReceive();
 	ServerApplyCommands();
 	ServerSendSnapshots();

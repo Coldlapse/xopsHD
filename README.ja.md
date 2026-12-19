@@ -89,6 +89,12 @@ C:\Games\xops\
 xopsHD.exe -server
 ```
 
+`-console` を付けるとゲームウィンドウなしで動きます。コンソールにログと 1 分ごとの状態が表示され、`status`、`players`、`kick <スロット>`、`restart`、`quit` コマンドが使えます。コンソールを閉じるか Ctrl+C でサーバーが正常に止まります。
+
+```
+xopsHD.exe -server -console
+```
+
 - ルーターで **UDP 27150** をこの PC へ転送し、Windows ファイアウォールで許可してください。
 - 初回起動時に `xopsHD-server.ini` が作られます。ポート、目標キル数、制限時間、exe ハッシュ確認を設定できます。サーバーと同じ exe のクライアントは常に許可され、`AllowedHashes` で追加もできます。
 - `xopsHD-server.log` に参加、退出、拒否、キル、試合結果が記録されます。

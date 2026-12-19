@@ -89,6 +89,12 @@ C:\Games\xops\
 xopsHD.exe -server
 ```
 
+`-console`을 붙이면 게임 창 없이 실행됩니다. 콘솔 창에 로그와 1분마다 상태 한 줄이 표시되고, `status`, `players`, `kick <슬롯>`, `restart`, `quit` 명령을 쓸 수 있습니다. 콘솔 창을 닫거나 Ctrl+C를 누르면 서버가 정상 종료됩니다.
+
+```
+xopsHD.exe -server -console
+```
+
 - 공유기에서 **UDP 27150** 포트를 이 PC로 포워딩하고, Windows 방화벽에서 허용하세요.
 - 처음 실행하면 `xopsHD-server.ini`가 만들어집니다. 포트, 목표 킬 수, 제한 시간, exe 해시 검사를 설정합니다. 서버와 같은 exe를 쓰는 클라이언트는 항상 허용되고, `AllowedHashes`로 더 추가할 수 있습니다.
 - `xopsHD-server.log`에 접속, 퇴장, 거부, 킬, 경기 결과가 기록됩니다.

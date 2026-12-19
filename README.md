@@ -89,6 +89,12 @@ Run the **official release** `xopsHD.exe` with `-server`. It opens a window that
 xopsHD.exe -server
 ```
 
+Add `-console` to run without the game window. A console window shows the log and a status line every minute, and takes commands: `status`, `players`, `kick <slot>`, `restart`, `quit`. Closing the console or pressing Ctrl+C stops the server cleanly.
+
+```
+xopsHD.exe -server -console
+```
+
 - Forward **UDP 27150** on your router to the PC, and allow it in Windows Firewall.
 - `xopsHD-server.ini` is created on first run: port, score limit, time limit, and the exe hash check. Clients running the same exe as the server are always allowed; `AllowedHashes` adds more.
 - `xopsHD-server.log` records joins, leaves, rejects, kills and match results.

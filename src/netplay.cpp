@@ -9,6 +9,7 @@
 NetClient GameNetClient;
 bool NetServerMode = false;
 bool NetSessionActive = false;
+bool NetConsoleMode = false;
 
 static int NetStartupCount = 0;
 

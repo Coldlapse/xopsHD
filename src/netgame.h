@@ -128,6 +128,9 @@ class NetGame
 	void ServerAfterProcess();
 	void ServerRebalance();
 	void ServerStartMatch();
+	void ServerConsole();
+	void ServerPrintStatus();
+	void ServerPrintPlayers();
 	void PushEvent(int type, int a, int b, int c);
 	int CountTeamPlayers(int team);
 	int FindBotSlot(int team);
@@ -166,5 +169,9 @@ public:
 extern NetGame GameNet;
 
 void NetUtf8ToGameText(const char *in, char *out, int outlen);
+
+void NetConsoleOpen();
+void NetConsolePrint(const char *str);
+void NetConsoleClosed();
 
 #endif

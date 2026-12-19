@@ -243,6 +243,7 @@ public:
 extern NetClient GameNetClient;		//!< Global client connection
 extern bool NetServerMode;			//!< Started with -server
 extern bool NetSessionActive;		//!< Keep running while the window is inactive
+extern bool NetConsoleMode;			//!< Started with -server -console (hidden window, console output)
 
 #ifndef H_LAYERLEVEL
  #define H_LAYERLEVEL 2		//!< Select include file.

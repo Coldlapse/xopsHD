@@ -109,6 +109,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 				continue;
 			}
 
+			//MOD: "-console" (with -server): hidden game window, status and commands in a console
+			if( strcmp(__argv[param], "-console") == 0 ){
+				NetConsoleMode = true;
+				continue;
+			}
+
 #ifdef ENABLE_AUTOLOADMIF
 			//"Dir"が与えられていたら、カレントディレクトリ移動
 			if( CheckCommandParameter(__argv[param], "-Dir") == true ){
@@ -251,11 +257,20 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 #endif
 
 	//ウィンドウ初期化
-	MainWindow.SetParam(hPrevInstance, nCmdShow);
+	if( NetServerMode == false ){ NetConsoleMode = false; }
 	if( NetServerMode == true ){
 		//MOD: the server always runs in a window
 		GameConfig.SetFullscreenFlag(false);
 	}
+	if( NetConsoleMode == true ){
+		//MOD: console server: the window stays hidden and small, nothing is drawn, no sound
+		GameConfig.SetWindowSizeMode(0);
+		GameConfig.ApplyWindowSize();
+		GameConfig.SetSoundFlag(false);
+		NetConsoleOpen();
+		nCmdShow = SW_HIDE;
+	}
+	MainWindow.SetParam(hPrevInstance, nCmdShow);
 	MainWindow.InitWindow(NetServerMode ? GAMENAME " - Multiplayer Server" : GAMENAME, GameConfig.GetScreenWidth(), GameConfig.GetScreenHeight(), GameConfig.GetFullscreenFlag());
 
 	//基本的な初期化処理
@@ -295,6 +310,24 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 	for(int flag = 0; flag != -1; flag = MainWindow.CheckMainLoop()){
 		if( flag == 1 ){
+			if( NetConsoleMode == true ){
+				//MOD: console server: game logic only, 33.3 Hz
+				if( IsWindowVisible(MainWindow.GethWnd()) ){ ShowWindow(MainWindow.GethWnd(), SW_HIDE); }
+				QueryPerformanceCounter(&qpc);
+				double now = (double)qpc.QuadPart * 1000.0 / (double)qpf.QuadPart;
+				if( nexttick < 0.0 ){ nexttick = now; }
+				int ticks = 0;
+				while( (now >= nexttick)&&(ticks < 5) ){
+					ProcessScreen(&MainWindow, &Opening, &MainMenu, &Briefing, &MainGame, &Result, framecnt, true, false);
+					framecnt++;
+					nexttick += GAMEFRAMEMS;
+					ticks++;
+				}
+				if( now - nexttick > GAMEFRAMEMS*5 ){ nexttick = now; }
+				Sleep(1);
+				continue;
+			}
+
 			if( GameConfig.GetMaxFPS() == -1 ){
 				//オリジナル：ロジック・描画とも 33.3fps 固定
 
