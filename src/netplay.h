@@ -6,7 +6,7 @@
 #ifndef NETPLAY_H
 #define NETPLAY_H
 
-#define NET_PROTOCOL_VERSION 1				//!< Bump whenever packets or simulation rules change.
+#define NET_PROTOCOL_VERSION 2				//!< Bump whenever packets or simulation rules change.
 #define NET_DEFAULT_PORT 27150				//!< UDP port
 //NET_DEFAULT_SERVER is in main.h (config.cpp needs it too)
 #define NET_RELEASE_URL "github.com/Coldlapse/xopsHD/releases"
@@ -99,6 +99,8 @@ struct NetShot
 	signed char ex;				//!< spread x (GetRand result)
 	signed char ey;				//!< spread y
 	unsigned char pellets;		//!< pellet count (shotguns)
+	float rx;					//!< aim yaw when fired (before recoil)
+	float ry;					//!< aim pitch when fired (before recoil)
 	unsigned char pa[NET_MAX_PELLETS];	//!< pellet angle index
 	unsigned char pl[NET_MAX_PELLETS];	//!< pellet length index
 };

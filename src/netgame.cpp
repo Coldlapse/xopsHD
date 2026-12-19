@@ -619,13 +619,24 @@ void NetGame::ServerSendSnapshots()
 		for(int i=0; i<NET_SLOTS; i++){
 			w.Bytes(&states[i], sizeof(NetHumanState));
 		}
-		w.U8(shotcount);
+		//shots that fit (keep room for the event count and a few events)
+		int sendshots = 0;
+		int shotroom = NET_MAX_PACKET - w.len - 1 - 1 - 4*(int)sizeof(NetEvent);
 		for(int i=0; i<shotcount; i++){
+			int need = 13 + ((shots[i].pellets > 1) ? shots[i].pellets*2 : 0);
+			if( need > shotroom ){ break; }
+			shotroom -= need;
+			sendshots += 1;
+		}
+		w.U8(sendshots);
+		for(int i=0; i<sendshots; i++){
 			w.U8(shots[i].human);
 			w.U8(shots[i].weapon);
 			w.U8((unsigned char)shots[i].ex);
 			w.U8((unsigned char)shots[i].ey);
 			w.U8(shots[i].pellets);
+			w.F32(shots[i].rx);
+			w.F32(shots[i].ry);
 			if( shots[i].pellets > 1 ){
 				w.Bytes(shots[i].pa, shots[i].pellets);
 				w.Bytes(shots[i].pl, shots[i].pellets);
@@ -949,6 +960,8 @@ void NetGame::ClientParseSnapshot(NetReader *r)
 		sh->ex = (signed char)r->S8();
 		sh->ey = (signed char)r->S8();
 		sh->pellets = (unsigned char)r->U8();
+		sh->rx = r->F32();
+		sh->ry = r->F32();
 		if( sh->pellets > NET_MAX_PELLETS ){ r->error = true; break; }
 		if( sh->pellets > 1 ){
 			r->Bytes(sh->pa, sh->pellets);

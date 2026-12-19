@@ -1989,6 +1989,8 @@ int ObjectManager::ShotWeapon(int human_id)
 	memset(&shot, 0, sizeof(NetShot));
 	shot.human = (unsigned char)human_id;
 	shot.weapon = (unsigned char)weapon_paramid;
+	shot.rx = rotation_x;		//aim before the recoil that MyHuman->ShotWeapon() just applied
+	shot.ry = armrotation_y;
 
 	//誤差を決定
 	if( ErrorRange != 0 ){
@@ -2040,10 +2042,10 @@ bool ObjectManager::SpawnShot(const NetShot *shot, bool playerflag)
 
 	float pos_x, pos_y, pos_z;
 	int teamid;
-	float rotation_x, armrotation_y;
+	float rotation_x = shot->rx;
+	float armrotation_y = shot->ry;
 	MyHuman->GetPosData(&pos_x, &pos_y, &pos_z, NULL);
 	MyHuman->GetParamData(NULL, NULL, NULL, &teamid);
-	MyHuman->GetRxRy(&rotation_x, &armrotation_y);
 
 	bool grenadeflag = (weapon_paramid == ID_WEAPON_GRENADE);
 
